@@ -1,26 +1,20 @@
-import { Button, Checkbox, Search, TextInput, InlineLoading } from '@carbon/react'
 import {
-  Add,
-  ChevronDown,
-  ChevronRight,
-  CollapseAll,
-  Document,
-  DocumentPdf,
-  Folder as FolderIcon,
-  FolderOpen,
-  Home,
-  Launch,
-  Link,
-  Search as SearchIcon,
-  SidePanelClose,
-  Close,
-  Code,
-} from '@carbon/icons-react'
+  ArrowsInLineVerticalIcon,
+  CaretRightIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  HouseIcon,
+  MagnifyingGlassIcon,
+  PlusIcon,
+  SidebarSimpleIcon,
+  XIcon,
+} from '@phosphor-icons/react'
 import { QueryClientProvider, useQueries, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  applyTheme,
   client,
   content,
   courses,
@@ -39,20 +33,23 @@ import {
   type Course,
   type Entry,
   type Folder,
+  type Theme,
   type Topic,
 } from './data'
-import Viewer, { Failure } from './Viewer'
-import '@carbon/styles/css/styles.min.css'
-import '@fontsource/ibm-plex-sans/latin-400.css'
-import '@fontsource/ibm-plex-sans/latin-500.css'
-import '@fontsource/ibm-plex-sans/latin-600.css'
+import Home from './Home'
+import { Failure, FileIcon, Loading } from './ui'
+import Viewer from './Viewer'
+import '@fontsource-variable/inter/opsz.css'
+import '@fontsource-variable/newsreader/opsz.css'
 import './style.css'
 
-type Selection = { course?: number; file?: number }
+applyTheme()
+type Selection = { course?: number; file?: number; home?: true }
 const root = createRootRoute({
   validateSearch: (params): Selection => ({
     course: Number(params.course) || undefined,
     file: Number(params.file) || undefined,
+    home: params.home ? true : undefined,
   }),
   component: App,
 })
@@ -62,14 +59,16 @@ declare module '@tanstack/react-router' {
     router: typeof router
   }
 }
-function openCourse(course: number, file?: number) {
-  void router.navigate({ to: '/', search: { course, file } })
+function openCourse(course: number, file?: number, home?: true) {
+  void router.navigate({ to: '/', search: { course, file, home } })
 }
+const narrow = () => matchMedia('(max-width: 760px)').matches
 function SignIn() {
   const [message, setMessage] = useState('')
   return (
-    <main className="center">
+    <main className="center signin">
       <form
+        className="card rise"
         onSubmit={async (e) => {
           e.preventDefault()
           const key = String(new FormData(e.currentTarget).get('key')).trim()
@@ -82,18 +81,27 @@ function SignIn() {
           }
         }}
       >
-        <img width="36" src="/mark.svg" alt="" />
-        <h2>DWO</h2>
-        <TextInput
-          id="key"
-          name="key"
-          labelText="API key"
-          type="password"
-          required
-          invalid={!!message}
-          invalidText={message}
-        />
-        <Button type="submit">Open workspace</Button>
+        <h1>DWO</h1>
+        <p className="muted">Your Waterloo course files, in one place.</p>
+        <label className="field">
+          <span>API key</span>
+          <input
+            id="key"
+            name="key"
+            type="password"
+            required
+            aria-invalid={!!message}
+            aria-describedby={message ? 'key-error' : undefined}
+          />
+          {message && (
+            <small id="key-error" className="error">
+              {message}
+            </small>
+          )}
+        </label>
+        <button type="submit" className="btn primary large">
+          Open workspace
+        </button>
       </form>
     </main>
   )
@@ -101,33 +109,16 @@ function SignIn() {
 function App() {
   const session = useQuery({ queryKey: ['browser'], queryFn: restoreSession, staleTime: 86400000 })
   const list = useQuery({ ...courses(), enabled: session.data === true })
-  if (session.isPending)
-    return (
-      <div className="center">
-        <InlineLoading description="Opening workspace…" />
-      </div>
-    )
+  if (session.isPending) return <Loading label="Opening workspace…" />
   if (session.error) return <Failure error={session.error} retry={session.refetch} />
   if (!session.data) return <SignIn />
   if (!list.data)
     return list.error ? (
       <Failure error={list.error} retry={list.refetch} />
     ) : (
-      <div className="center">
-        <InlineLoading description="Loading courses…" />
-      </div>
+      <Loading label="Loading courses…" />
     )
   return <Workspace available={list.data.items} />
-}
-function FileIcon({ topic }: { topic: Topic }) {
-  const Icon = !topic.fileUrl
-    ? Link
-    : pdf(topic)
-      ? DocumentPdf
-      : /\.html?$/i.test(topic.fileName ?? '')
-        ? Code
-        : Document
-  return <Icon size={18} className={pdf(topic) ? 'pdfIcon' : 'fileIcon'} />
 }
 function Tree({
   folders,
@@ -146,8 +137,7 @@ function Tree({
     <ul>
       {folders.map((folder) => {
         const open = expanded.includes(folder.id)
-        const Arrow = open ? ChevronDown : ChevronRight
-        const Icon = open ? FolderOpen : FolderIcon
+        const Icon = open ? FolderOpenIcon : FolderIcon
         return (
           <li key={folder.id}>
             <button
@@ -156,12 +146,12 @@ function Tree({
               aria-expanded={open}
               onClick={() => toggle(folder.id)}
             >
-              <Arrow />
-              <Icon size={18} />
+              <CaretRightIcon size={12} weight="bold" className="caret" />
+              <Icon size={17} />
               <span>{folder.title}</span>
             </button>
             {open && (
-              <>
+              <div className="branch">
                 <ul>
                   {folder.topics.map((t) => (
                     <li key={t.id}>
@@ -187,7 +177,7 @@ function Tree({
                   selected={selected}
                   choose={choose}
                 />
-              </>
+              </div>
             )}
           </li>
         )
@@ -259,27 +249,30 @@ function SearchDialog({
   }, [index, active])
   return (
     <Dialog title="Search all courses" close={close}>
-      <Search
-        size="lg"
-        labelText="Search all courses"
-        placeholder="Search files across all courses"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          setIndex(0)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && active) choose(active)
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault()
-            setIndex(
-              Math.max(0, Math.min(results.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))),
-            )
-          }
-        }}
-      />
+      <div className="query">
+        <MagnifyingGlassIcon size={18} />
+        <input
+          type="search"
+          aria-label="Search all courses"
+          placeholder="Search files across all courses"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setIndex(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && active) choose(active)
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              setIndex(
+                Math.max(0, Math.min(results.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))),
+              )
+            }
+          }}
+        />
+      </div>
       <div className="matches">
-        {results.map(({ topic, course, path }, i) => (
+        {results.slice(0, 200).map(({ topic, course, path }, i) => (
           <button
             type="button"
             key={`${course.id}-${topic.id}`}
@@ -297,9 +290,100 @@ function SearchDialog({
             </span>
           </button>
         ))}
-        {!results.length && <p>{pending ? 'Loading files…' : 'No matching files'}</p>}
+        {!results.length && (
+          <p className="muted">{pending ? 'Loading files…' : 'No matching files'}</p>
+        )}
       </div>
-      <footer>↑ ↓ Navigate　 ↵ Open　 Esc Close</footer>
+      <footer>
+        <span>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> Navigate
+        </span>
+        <span>
+          <kbd>↵</kbd> Open
+        </span>
+        <span>
+          <kbd>Esc</kbd> Close
+        </span>
+      </footer>
+    </Dialog>
+  )
+}
+function Settings({
+  available,
+  tabs,
+  current,
+  setTabs,
+  close,
+}: {
+  available: Course[]
+  tabs: number[]
+  current: Course
+  setTabs: (tabs: number[]) => void
+  close: () => void
+}) {
+  const [theme, setTheme] = useState(() => stored<Theme>('theme', 'system'))
+  const shown = available.filter((c) => tabs.includes(c.id))
+  return (
+    <Dialog title="Settings" close={close}>
+      <div className="settings">
+        <div className="head">
+          <h2>Settings</h2>
+          <button type="button" className="icon" title="Close" onClick={close}>
+            <XIcon size={18} />
+          </button>
+        </div>
+        <h3>Courses</h3>
+        <div className="checks">
+          {available.map((c) => (
+            <label key={c.id} className="check">
+              <input
+                type="checkbox"
+                checked={tabs.includes(c.id)}
+                disabled={shown.length === 1 && shown.includes(c)}
+                onChange={(e) => {
+                  const next = e.target.checked ? [...tabs, c.id] : tabs.filter((id) => id !== c.id)
+                  if (!e.target.checked && current === c)
+                    openCourse(next.find((id) => available.some((a) => a.id === id)) as number)
+                  save('tabs', next)
+                  setTabs(next)
+                }}
+              />
+              <span>
+                {label(c)}
+                <small>{c.name.split(' - ').slice(1).join(' - ')}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+        <h3>Appearance</h3>
+        <div className="segmented wide" role="radiogroup" aria-label="Theme">
+          {(['system', 'light', 'dark'] as const).map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="theme"
+                value={value}
+                checked={theme === value}
+                onChange={() => {
+                  setTheme(value)
+                  save('theme', value)
+                  applyTheme(value)
+                }}
+              />
+              {value[0].toUpperCase() + value.slice(1)}
+            </label>
+          ))}
+        </div>
+        <div className="foot">
+          <button type="button" className="btn ghost" onClick={logout}>
+            {local ? 'Clear cache and preferences' : 'Sign out and clear cache'}
+          </button>
+          <button type="button" className="btn primary" onClick={close}>
+            Done
+          </button>
+        </div>
+      </div>
     </Dialog>
   )
 }
@@ -312,7 +396,7 @@ function Workspace({ available }: { available: Course[] }) {
     ),
   )
   const [modal, setModal] = useState<'tabs' | 'search' | null>(null)
-  const [hidden, setHidden] = useState(() => matchMedia('(max-width: 760px)').matches)
+  const [hidden, setHidden] = useState(narrow)
   const shown = available.filter((c) => tabs.includes(c.id))
   const current =
     available.find((c) => c.id === params.course) ??
@@ -332,11 +416,10 @@ function Workspace({ available }: { available: Course[] }) {
     () => (current && modules ? flatten(current, modules) : []),
     [current, modules],
   )
-  const id = params.file ?? stored(`selected-${current?.id}`, 0)
-  const selected =
-    entries.find((e) => e.topic.id === id) ??
-    entries.find((e) => pdf(e.topic) && !e.topic.locked) ??
-    entries[0]
+  // A course opens on its last file, or on its home page when there is none.
+  const id = params.home ? 0 : (params.file ?? stored(`selected-${current?.id}`, 0))
+  const selected = id ? entries.find((e) => e.topic.id === id) : undefined
+  const home = !selected && (!id || !!modules)
   const [open, setOpen] = useState<number[]>([])
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -349,9 +432,16 @@ function Workspace({ available }: { available: Course[] }) {
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
   useEffect(() => {
+    if (!current) return
+    save('last', current.id)
+    if (home) {
+      save(`selected-${current.id}`, 0)
+      document.title = `${label(current)} · DWO`
+    }
+  }, [current, home])
+  useEffect(() => {
     if (!selected) return
     if (pdf(selected.topic)) void loadPdf()
-    save('last', selected.course.id)
     save(`selected-${selected.course.id}`, selected.topic.id)
     document.title = `${selected.topic.title} · ${label(selected.course)} · DWO`
     setOpen((prev) => Array.from(new Set([...prev, ...selected.path.map((f) => f.id)])))
@@ -362,21 +452,17 @@ function Workspace({ available }: { available: Course[] }) {
     }, 700)
     return () => clearTimeout(timer)
   }, [selected, entries])
-  if (!current) return <div className="center">No current courses</div>
+  if (!current) return <div className="center muted">No current courses</div>
   function choose(entry: Entry) {
     setModal(null)
-    if (matchMedia('(max-width: 760px)').matches) setHidden(true)
+    if (narrow()) setHidden(true)
     openCourse(entry.course.id, entry.topic.id)
   }
   const visible = tabs.includes(current.id) ? shown : [...shown, current]
   return (
     <>
-      <header>
-        <div className="brand">
-          <img src="/mark.svg" width="29" alt="" />
-          DWO
-        </div>
-        <nav>
+      <header className="top">
+        <nav aria-label="Courses">
           {visible.map((c) => (
             <button
               type="button"
@@ -385,15 +471,9 @@ function Workspace({ available }: { available: Course[] }) {
               aria-current={c === current ? 'page' : undefined}
               onPointerEnter={() => {
                 const data = client.getQueryData(content(c.id).queryKey)
-                if (data) {
-                  const files = flatten(c, data.modules)
-                  warm(
-                    (
-                      files.find((f) => f.topic.id === stored(`selected-${c.id}`, 0)) ??
-                      files.find((f) => pdf(f.topic))
-                    )?.topic,
-                  )
-                }
+                const last = stored(`selected-${c.id}`, 0)
+                if (data && last)
+                  warm(flatten(c, data.modules).find((f) => f.topic.id === last)?.topic)
               }}
               onClick={() => openCourse(c.id)}
             >
@@ -405,10 +485,10 @@ function Workspace({ available }: { available: Course[] }) {
           type="button"
           title="Customize courses"
           aria-label="Customize courses"
-          className="custom"
+          className="icon round"
           onClick={() => setModal('tabs')}
         >
-          <Add size={20} />
+          <PlusIcon size={16} />
         </button>
         <button
           type="button"
@@ -416,9 +496,9 @@ function Workspace({ available }: { available: Course[] }) {
           aria-label="Search all courses"
           onClick={() => setModal('search')}
         >
-          <SearchIcon size={18} />
+          <MagnifyingGlassIcon size={16} />
           <span>Search</span>
-          <kbd>⌘ K</kbd>
+          <kbd>⌘K</kbd>
         </button>
       </header>
       <main className="workspace">
@@ -430,18 +510,40 @@ function Workspace({ available }: { available: Course[] }) {
               className="shade"
               onClick={() => setHidden(true)}
             />
-            <aside>
+            <aside className="rail">
               <div className="bar">
-                <strong>Course files</strong>
+                <strong>{label(current)}</strong>
                 <div className="actions">
-                  <button type="button" title="Collapse all" onClick={() => setOpen([])}>
-                    <CollapseAll size={18} />
+                  <button
+                    type="button"
+                    className="icon"
+                    title="Collapse all"
+                    onClick={() => setOpen([])}
+                  >
+                    <ArrowsInLineVerticalIcon size={17} />
                   </button>
-                  <button type="button" title="Hide sidebar" onClick={() => setHidden(true)}>
-                    <SidePanelClose size={18} />
+                  <button
+                    type="button"
+                    className="icon"
+                    title="Hide sidebar"
+                    onClick={() => setHidden(true)}
+                  >
+                    <SidebarSimpleIcon size={17} />
                   </button>
                 </div>
               </div>
+              <button
+                type="button"
+                className="row homeLink"
+                aria-current={home ? 'page' : undefined}
+                onClick={() => {
+                  if (narrow()) setHidden(true)
+                  openCourse(current.id, undefined, true)
+                }}
+              >
+                <HouseIcon size={17} />
+                <span>Course home</span>
+              </button>
               <div className="tree">
                 <Tree
                   folders={modules ?? []}
@@ -455,15 +557,21 @@ function Workspace({ available }: { available: Course[] }) {
                   choose={(topic) => choose(entries.find((e) => e.topic === topic) as Entry)}
                 />
               </div>
-              <a className="home" href={current.learnUrl} target="_blank" rel="noreferrer">
-                <Home size={19} />
-                Course home
-                <Launch size={16} />
-              </a>
             </aside>
           </>
         )}
-        <Viewer entry={selected} tree={tree} hidden={hidden} show={() => setHidden(false)} />
+        {home ? (
+          <Home
+            key={current.id}
+            course={current}
+            entries={entries}
+            hidden={hidden}
+            show={() => setHidden(false)}
+            choose={choose}
+          />
+        ) : (
+          <Viewer entry={selected} tree={tree} hidden={hidden} show={() => setHidden(false)} />
+        )}
       </main>
       {modal === 'search' && (
         <SearchDialog
@@ -474,38 +582,13 @@ function Workspace({ available }: { available: Course[] }) {
         />
       )}
       {modal === 'tabs' && (
-        <Dialog title="Customize courses" close={() => setModal(null)}>
-          <div className="settings">
-            <div className="bar">
-              <h3>Customize courses</h3>
-              <button type="button" title="Close" onClick={() => setModal(null)}>
-                <Close size={20} />
-              </button>
-            </div>
-            {available.map((c) => (
-              <Checkbox
-                key={c.id}
-                id={`course${c.id}`}
-                labelText={c.name}
-                checked={tabs.includes(c.id)}
-                disabled={shown.length === 1 && shown.includes(c)}
-                onChange={(_, state) => {
-                  const next = state.checked ? [...tabs, c.id] : tabs.filter((id) => id !== c.id)
-                  if (!state.checked && current === c)
-                    openCourse(next.find((id) => available.some((a) => a.id === id)) as number)
-                  save('tabs', next)
-                  setTabs(next)
-                }}
-              />
-            ))}
-            <div className="bar">
-              <Button kind="ghost" onClick={logout}>
-                {local ? 'Clear cache and preferences' : 'Sign out and clear cache'}
-              </Button>
-              <Button onClick={() => setModal(null)}>Done</Button>
-            </div>
-          </div>
-        </Dialog>
+        <Settings
+          available={available}
+          tabs={tabs}
+          current={current}
+          setTabs={setTabs}
+          close={() => setModal(null)}
+        />
       )}
     </>
   )

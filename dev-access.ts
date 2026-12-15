@@ -72,6 +72,9 @@ export function allowedClient(
   return false
 }
 
+const readable =
+  /^\/api\/v1\/courses\/\d+\/(?:content(?:\/topics\/\d+\/file)?|announcements(?:\/\d+\/attachments\/\d+)?)$/
+
 // Keep the owner key scoped to the workspace's read-only requests.
 export function workspacePath(url: string) {
   const [path, query] = url.split('?', 2)
@@ -80,5 +83,5 @@ export function workspacePath(url: string) {
     const params = new URLSearchParams(query)
     return params.size === 1 && /^\/(content|shared)\//.test(params.get('url') ?? '')
   }
-  return !query && /^\/api\/v1\/courses\/\d+\/content(?:\/topics\/\d+\/file)?$/.test(path)
+  return !query && readable.test(path)
 }

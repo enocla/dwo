@@ -93,7 +93,8 @@ export async function logout() {
   clearing = true
   sessionStorage.removeItem('dwo-key')
   for (const k of Object.keys(localStorage))
-    if (k.startsWith('dwo:') && k !== 'dwo:auth-change') localStorage.removeItem(k)
+    if (k.startsWith('dwo:') && !['dwo:auth-change', 'dwo:theme'].includes(k))
+      localStorage.removeItem(k)
   client.clear()
   await clear(files).catch(() => {})
   if (!local) notifyTabs()
@@ -155,7 +156,7 @@ export const content = (id: number) =>
 // Keep a bounded disk cache. Never read every blob just to measure its size.
 type RecordKey = [string, number, number]
 async function persist(version: string, blob: Blob) {
-  let budget = 192 * 1024 * 1024
+  let budget = 1024 * 1024 * 1024 // 1 gb
   if (clearing || blob.size > budget) return
   const now = Date.now()
   await set([version, now, blob.size], blob, files)
@@ -200,4 +201,31 @@ export function warm(topic?: Topic) {
   if (!topic?.fileUrl || topic.locked) return
   if (pdf(topic)) void loadPdf()
   void client.prefetchQuery(resource(topic.fileUrl, topic.updatedAt))
+}
+
+export interface Announcement {
+  id: number
+  title: string
+  html: string | null
+  text: string | null
+  date: string | null
+  pinned: boolean
+  attachments: { id: number; name: string; size: number | null; url: string }[]
+  learnUrl: string
+}
+export const announcements = (id: number) =>
+  metadata<{ available: boolean; items: Announcement[] }>(`/api/v1/courses/${id}/announcements`)
+
+export async function download(path: string, name: string) {
+  const blob = await client.fetchQuery(resource(path))
+  const url = URL.createObjectURL(blob)
+  const link = Object.assign(document.createElement('a'), { href: url, download: name })
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+export type Theme = 'system' | 'light' | 'dark'
+export function applyTheme(theme: Theme = stored<Theme>('theme', 'system')) {
+  if (theme === 'system') delete document.documentElement.dataset.theme
+  else document.documentElement.dataset.theme = theme
 }

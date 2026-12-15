@@ -1,33 +1,18 @@
-import { Button, InlineLoading } from '@carbon/react'
 import {
-  Download,
-  Launch,
-  Maximize,
-  Minimize,
-  SidePanelOpen,
-  ChevronRight,
-} from '@carbon/icons-react'
+  ArrowSquareOutIcon,
+  CaretRightIcon,
+  CornersInIcon,
+  CornersOutIcon,
+  DownloadSimpleIcon,
+} from '@phosphor-icons/react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import DOMPurify from 'dompurify'
-import { useEffect, useRef, useState, lazy, Suspense } from 'react'
-import { client, resource, pdf, loadPdf, type Entry, type Folder, type Topic } from './data'
-export function Failure({ error, retry }: { error: Error; retry: () => void }) {
-  return (
-    <div className="center">
-      <p>{error.message}</p>
-      <Button size="sm" onClick={retry}>
-        Retry
-      </Button>
-    </div>
-  )
-}
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { loadPdf, pdf, resource, type Entry, type Folder, type Topic } from './data'
+import { cleanHtml } from './html'
+import { Bar, Failure, Loading } from './ui'
 
 const Pdf = lazy(loadPdf)
-const loading = (
-  <div className="center">
-    <InlineLoading description="Loading document…" />
-  </div>
-)
+const loading = <Loading label="Loading document…" />
 function useUrl(blob?: Blob) {
   const [url, setUrl] = useState('')
   useEffect(() => {
@@ -38,54 +23,20 @@ function useUrl(blob?: Blob) {
   }, [blob])
   return url
 }
+// Course pages are authored for a white page, so they stay light in dark mode, like PDFs.
+const pageStyle =
+  '<style>body{font:16px/1.65 "Inter Variable",system-ui,sans-serif;color:#0b2833;background:#fff;padding:3% 6%;overflow-wrap:anywhere}h1,h2,h3{font-family:"Newsreader Variable",Georgia,serif;font-weight:500}table{border-collapse:collapse}th,td{border:1px solid #d7dbdd;padding:8px}img{max-width:100%;height:auto}a{color:#016a71}</style>'
 function Html({ blob, topic }: { blob: Blob; topic: Topic }) {
   const [html, setHtml] = useState('')
   useEffect(() => {
     let disposed = false
     const urls: string[] = []
-    async function prepare() {
-      const body = DOMPurify.sanitize(await blob.text(), {
-        RETURN_DOM: true,
-        FORBID_TAGS: ['style', 'form', 'svg', 'math'],
-        FORBID_ATTR: ['style', 'srcset', 'poster'],
+    void blob
+      .text()
+      .then((source) => cleanHtml(source, topic.url ?? topic.learnUrl, (url) => urls.push(url)))
+      .then((body) => {
+        if (!disposed) setHtml(`<!doctype html><meta charset="utf-8">${pageStyle}${body}`)
       })
-      if (!body) return
-      await Promise.all(
-        [...body.querySelectorAll('a[href],img[src]')].map(async (el) => {
-          const attr = el.tagName === 'A' ? 'href' : 'src'
-          const value = el.getAttribute(attr)
-          if (!value || value.startsWith('#')) return
-          el.removeAttribute(attr)
-          try {
-            const target = new URL(value, topic.url ?? topic.learnUrl)
-            if (!['https:', 'http:', 'mailto:'].includes(target.protocol)) return
-            if (attr === 'href') {
-              el.setAttribute('target', '_blank')
-              el.setAttribute('rel', 'noopener noreferrer')
-              el.setAttribute(attr, target.href)
-            } else if (target.origin === 'https://learn.uwaterloo.ca') {
-              const image = await client.fetchQuery(
-                resource(
-                  `/api/v1/files?url=${encodeURIComponent(target.pathname + target.search)}`,
-                ),
-              )
-              if (disposed || !image.type.startsWith('image/')) return
-              const url = URL.createObjectURL(image)
-              urls.push(url)
-              el.setAttribute(attr, url)
-            }
-          } catch {
-            /* Leave unavailable images with their alt text. */
-          }
-        }),
-      )
-      if (!disposed)
-        setHtml(
-          '<!doctype html><meta charset="utf-8"><style>body{font:16px/1.6 system-ui;color:#161616;padding:3% 6%;overflow-wrap:anywhere}table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:8px}img{max-width:100%;height:auto}a{color:#0f62fe}</style>' +
-            body.innerHTML,
-        )
-    }
-    void prepare()
     return () => {
       disposed = true
       for (const url of urls) URL.revokeObjectURL(url)
@@ -127,9 +78,10 @@ function File({ topic, blob, url }: { topic: Topic; blob: Blob; url: string }) {
   if (blob.type.startsWith('audio/')) return <audio controls src={url} />
   return (
     <div className="center">
-      <Button as="a" href={url} download={topic.fileName ?? topic.title}>
+      <a className="btn primary" href={url} download={topic.fileName ?? topic.title}>
+        <DownloadSimpleIcon size={16} />
         Download file
-      </Button>
+      </a>
     </div>
   )
 }
@@ -161,58 +113,69 @@ export default function Viewer({
     topic?.url?.startsWith('https://') && !topic.fileUrl ? topic.url : topic?.learnUrl
   return (
     <section ref={panel} className="viewer">
-      <div className="bar">
-        {hidden && (
-          <button type="button" title="Show sidebar" onClick={show}>
-            <SidePanelOpen size={19} />
-          </button>
-        )}
-        <div className="crumbs">
-          {entry?.path.map((f) => (
-            <span key={f.id}>
-              {f.title}
-              <ChevronRight size={14} />
-            </span>
-          ))}
-          <strong>{topic?.title}</strong>
-        </div>
-        <div className="actions">
-          {topic && url && file.data && (
-            <a title="Download" download={topic.fileName ?? topic.title} href={url}>
-              <Download size={19} />
-            </a>
-          )}
-          {topic && (
-            <a title="Open in LEARN" href={topic.learnUrl} target="_blank" rel="noreferrer">
-              <Launch size={18} />
-            </a>
-          )}
-          {document.fullscreenEnabled && (
-            <button
-              type="button"
-              title={full ? 'Exit fullscreen' : 'Fullscreen'}
-              onClick={() =>
-                full ? document.exitFullscreen() : panel.current?.requestFullscreen()
-              }
-            >
-              {full ? <Minimize size={18} /> : <Maximize size={18} />}
-            </button>
-          )}
-        </div>
-      </div>
+      <Bar
+        hidden={hidden}
+        show={show}
+        actions={
+          <>
+            {topic && url && file.data && (
+              <a
+                className="icon"
+                title="Download"
+                download={topic.fileName ?? topic.title}
+                href={url}
+              >
+                <DownloadSimpleIcon size={18} />
+              </a>
+            )}
+            {topic && (
+              <a
+                className="icon"
+                title="Open in LEARN"
+                href={topic.learnUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ArrowSquareOutIcon size={18} />
+              </a>
+            )}
+            {document.fullscreenEnabled && (
+              <button
+                type="button"
+                className="icon"
+                title={full ? 'Exit fullscreen' : 'Fullscreen'}
+                onClick={() =>
+                  full ? document.exitFullscreen() : panel.current?.requestFullscreen()
+                }
+              >
+                {full ? <CornersInIcon size={18} /> : <CornersOutIcon size={18} />}
+              </button>
+            )}
+          </>
+        }
+      >
+        {entry?.path.map((f) => (
+          <span key={f.id}>
+            {f.title}
+            <CaretRightIcon size={12} />
+          </span>
+        ))}
+        <strong>{topic?.title}</strong>
+      </Bar>
       <div className="canvas" key={topic?.id}>
         {tree.isPending ? (
           loading
         ) : tree.error && !tree.data ? (
           <Failure error={tree.error} retry={tree.refetch} />
         ) : !topic ? (
-          <div className="center">No files available</div>
+          <div className="center muted">No files available</div>
         ) : !topic.fileUrl || topic.locked ? (
           <div className="center">
-            <h3>{topic.title}</h3>
-            <Button href={external} target="_blank" rel="noreferrer" renderIcon={Launch}>
+            <h3 className="serif">{topic.title}</h3>
+            <a className="btn primary" href={external} target="_blank" rel="noreferrer">
               Open resource
-            </Button>
+              <ArrowSquareOutIcon size={16} />
+            </a>
           </div>
         ) : file.error ? (
           <Failure error={file.error} retry={file.refetch} />

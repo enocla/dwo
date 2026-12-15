@@ -41,11 +41,13 @@ test('keyless requests require a permitted connection, host and same-origin clie
     assert.ok(!permits('192.168.1.3', '192.168.1.200', headers))
   }
 })
-test('the proxy only forwards course tree and file requests', () => {
+test('the proxy only forwards course tree, announcement and file requests', () => {
   for (const path of [
     'courses?current=true',
     'courses/123/content',
     'courses/123/content/topics/456/file',
+    'courses/123/announcements',
+    'courses/123/announcements/7/attachments/8',
     'files?url=%2Fcontent%2Fenforced%2Fpic.jpg',
   ])
     assert.ok(workspacePath(`/api/v1/${path}`))
@@ -53,6 +55,7 @@ test('the proxy only forwards course tree and file requests', () => {
     'session',
     'raw/d2l/api/le',
     'courses/123/grades',
+    'courses/123/announcements/7',
     'files?url=/d2l/api/le',
     'courses/123/content?__path=session',
   ])

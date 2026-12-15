@@ -373,7 +373,7 @@ test('the Vercel rewrite parameters are not forwarded to LEARN', async () => {
 
 test('browser access persists, renews, and stays scoped to workspace reads', async () => {
   process.env.DWO_API_KEY = key
-  const handler = createHandler(() => ({ learn: { json: async () => ({ Modules: [] }) } }))
+  const handler = createHandler(() => ({ learn: { json: async (path) => (path.includes('/news/') ? [] : { Modules: [] }) } }))
   async function send(method, headers, path = 'browser') {
     const res = response()
     await handler({ method, url: '/api/v1?__path=' + path, headers: { 'x-dwo-client': 'workspace', ...headers } }, res)
@@ -391,6 +391,8 @@ test('browser access persists, renews, and stays scoped to workspace reads', asy
   assert.equal(renewal.statusCode, 204)
   assert.notEqual(renewal.headers['set-cookie'], issued)
   assert.equal((await send('GET', { cookie }, 'courses/123/content')).statusCode, 200)
+  assert.equal((await send('GET', { cookie }, 'courses/123/announcements')).statusCode, 200)
+  assert.equal((await send('GET', { cookie }, 'courses/123/grades')).statusCode, 401)
   assert.equal((await send('GET', { cookie }, 'me')).statusCode, 401)
   assert.equal((await send('DELETE', { cookie }, 'session')).statusCode, 401)
   assert.equal((await send('GET', { cookie: cookie + '0' })).statusCode, 401)

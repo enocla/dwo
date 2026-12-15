@@ -20,10 +20,9 @@
     "format:check": "biome format src test/dev-access.test.ts dev-access.ts vite.config.ts index.html"
   },
   "dependencies": {
-    "@carbon/icons-react": "^11.93.0",
-    "@carbon/react": "^1.122.1",
-    "@carbon/styles": "^1.121.0",
-    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@phosphor-icons/react": "^2.1.10",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-virtual": "^3.15.0",
