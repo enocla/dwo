@@ -807,7 +807,7 @@ audio {
   text-align: left;
 }
 .card h1 {
-  font: 600 32px / 38px var(--display);
+  font: 450 32px / 38px var(--display);
 }
 .card p {
   margin-top: -8px;
@@ -1045,7 +1045,7 @@ dialog footer kbd {
 }
 .hero h1 {
   margin-top: 12px;
-  font: 600 36px / 42px var(--display);
+  font: 450 36px / 42px var(--display);
   text-wrap: balance;
 }
 .feed {
