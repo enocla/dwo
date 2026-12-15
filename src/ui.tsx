@@ -9,23 +9,47 @@ import {
   SidebarSimpleIcon,
 } from '@phosphor-icons/react'
 import { useRouter } from '@tanstack/react-router'
-import { type ComponentProps, createContext, type ReactNode } from 'react'
-import { pdf, type Selection, type Topic } from './data'
+import { type ComponentProps, createContext, type ReactNode, useEffect, useRef } from 'react'
+import { pdf, prefetch, type Selection, type Topic } from './data'
 
 // A real link, so Cmd/Ctrl-click, middle-click and "Copy link" work. A plain click navigates
-// in place and pushes one history entry.
+// in place and pushes one history entry. Every link loads what it points to once the pointer
+// rests on it (a quick sweep across the tree loads nothing), on keyboard focus, and on press.
 export function To({
   search,
   after,
   onClick,
+  onPointerEnter,
+  onPointerLeave,
+  onPointerDown,
+  onFocus,
   ...rest
 }: Omit<ComponentProps<'a'>, 'href'> & { search: Selection; after?: () => void }) {
   const router = useRouter()
   const href = router.buildLocation({ to: '/', search }).href
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
   return (
     <a
       {...rest}
       href={href}
+      onPointerEnter={(e) => {
+        onPointerEnter?.(e)
+        clearTimeout(timer.current)
+        timer.current = setTimeout(() => prefetch(search), e.pointerType === 'mouse' ? 65 : 0)
+      }}
+      onPointerLeave={(e) => {
+        onPointerLeave?.(e)
+        clearTimeout(timer.current)
+      }}
+      onPointerDown={(e) => {
+        onPointerDown?.(e)
+        prefetch(search)
+      }}
+      onFocus={(e) => {
+        onFocus?.(e)
+        prefetch(search)
+      }}
       onClick={(e) => {
         onClick?.(e)
         if (

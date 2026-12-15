@@ -1,6 +1,9 @@
 import {
+  ArrowDownIcon,
   ArrowsInLineVerticalIcon,
+  ArrowUpIcon,
   CaretRightIcon,
+  DotsSixVerticalIcon,
   FolderIcon,
   FolderOpenIcon,
   HouseIcon,
@@ -145,7 +148,11 @@ function Tree({
               type="button"
               className="row folder"
               aria-expanded={open}
-              onClick={() => toggle(folder.id)}
+              onClick={() => {
+                // Opening a folder usually means opening one of its first files next.
+                if (!open) for (const t of folder.topics.slice(0, 2)) warm(t)
+                toggle(folder.id)
+              }}
             >
               <CaretRightIcon size={12} weight="bold" className="caret" />
               <Icon size={17} />
@@ -162,8 +169,6 @@ function Tree({
                         className="row leaf"
                         title={t.title}
                         aria-current={selected === t.id ? 'page' : undefined}
-                        onPointerEnter={() => warm(t)}
-                        onFocus={() => warm(t)}
                       >
                         <FileIcon topic={t} />
                         <span>{t.title}</span>
@@ -217,6 +222,9 @@ function Dialog({
     </dialog>
   )
 }
+// Checked courses, in the order the user arranged them.
+const ordered = (available: Course[], tabs: number[]) =>
+  tabs.flatMap((id) => available.find((c) => c.id === id) ?? [])
 const link = (entry: Entry): Selection => ({ course: entry.course.id, file: entry.topic.id })
 function SearchDialog({
   entries,
@@ -231,6 +239,7 @@ function SearchDialog({
 }) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
+  const scroll = useRef(true)
   const words = query.toLowerCase().trim().split(/\s+/)
   const results = entries.filter(({ course, topic, path }) => {
     const full = [
@@ -245,21 +254,30 @@ function SearchDialog({
     return words.every((w) => full.includes(w))
   })
   const active = results[index]
+  const next = results[index + 1]
+  // Load the highlighted result once it settles, then the one after it, so arrowing down a
+  // list or pausing while typing finds files ready.
   useEffect(() => {
-    const timer = setTimeout(() => warm(active?.topic), 180)
-    document.getElementById(`match-${index}`)?.scrollIntoView({ block: 'nearest' })
-    return () => clearTimeout(timer)
-  }, [index, active])
+    const now = setTimeout(() => warm(active?.topic), 120)
+    const soon = setTimeout(() => warm(next?.topic), 450)
+    if (scroll.current)
+      document.getElementById(`match-${index}`)?.scrollIntoView({ block: 'nearest' })
+    return () => {
+      clearTimeout(now)
+      clearTimeout(soon)
+    }
+  }, [index, active, next])
   return (
-    <Dialog title="Search all courses" close={close}>
+    <Dialog title="Search your courses" close={close}>
       <div className="query">
         <MagnifyingGlassIcon size={18} />
         <input
           type="search"
-          aria-label="Search all courses"
-          placeholder="Search files across all courses"
+          aria-label="Search your courses"
+          placeholder="Search files in your courses"
           value={query}
           onChange={(e) => {
+            scroll.current = true
             setQuery(e.target.value)
             setIndex(0)
           }}
@@ -271,6 +289,7 @@ function SearchDialog({
             }
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
+              scroll.current = true
               setIndex(
                 Math.max(0, Math.min(results.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))),
               )
@@ -286,7 +305,11 @@ function SearchDialog({
             after={close}
             id={`match-${i}`}
             className={i === index ? 'highlight' : ''}
-            onPointerEnter={() => warm(topic)}
+            onPointerMove={() => {
+              if (i === index) return
+              scroll.current = false
+              setIndex(i)
+            }}
           >
             <FileIcon topic={topic} />
             <span>
@@ -330,7 +353,20 @@ function Settings({
   close: () => void
 }) {
   const [theme, setTheme] = useState(() => stored<Theme>('theme', 'system'))
-  const shown = available.filter((c) => tabs.includes(c.id))
+  const [dragging, setDragging] = useState<number | null>(null)
+  const shown = ordered(available, tabs)
+  const rest = available.filter((c) => !tabs.includes(c.id))
+  function update(next: number[]) {
+    save('tabs', next)
+    setTabs(next)
+  }
+  // Move a checked course to a new place among the checked ones. Ids of courses from past
+  // terms stay in the saved list, after the current ones, so they come back in order.
+  function move(id: number, to: number) {
+    const ids = shown.map((c) => c.id).filter((x) => x !== id)
+    ids.splice(Math.max(0, Math.min(ids.length, to)), 0, id)
+    update([...ids, ...tabs.filter((x) => !available.some((c) => c.id === x))])
+  }
   return (
     <Dialog title="Settings" close={close}>
       <div className="settings">
@@ -342,26 +378,73 @@ function Settings({
         </div>
         <h3>Courses</h3>
         <div className="checks">
-          {available.map((c) => (
-            <label key={c.id} className="check">
-              <input
-                type="checkbox"
-                checked={tabs.includes(c.id)}
-                disabled={shown.length === 1 && shown.includes(c)}
-                onChange={(e) => {
-                  const next = e.target.checked ? [...tabs, c.id] : tabs.filter((id) => id !== c.id)
-                  if (!e.target.checked && current === c)
-                    go(target(next.find((id) => available.some((a) => a.id === id)) as number))
-                  save('tabs', next)
-                  setTabs(next)
+          {[...shown, ...rest].map((c) => {
+            const at = shown.indexOf(c)
+            const on = at >= 0
+            return (
+              // biome-ignore lint/a11y/noStaticElementInteractions: dragging is a shortcut for the move buttons.
+              <div
+                key={c.id}
+                className={`check${dragging === c.id ? ' dragging' : ''}`}
+                draggable={on}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', label(c))
+                  setDragging(c.id)
                 }}
-              />
-              <span>
-                {label(c)}
-                <small>{c.name.split(' - ').slice(1).join(' - ')}</small>
-              </span>
-            </label>
-          ))}
+                onDragEnd={() => setDragging(null)}
+                onDragOver={(e) => {
+                  if (dragging === null || !on) return
+                  e.preventDefault()
+                  if (dragging !== c.id) move(dragging, at)
+                }}
+                onDrop={(e) => e.preventDefault()}
+              >
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={shown.length === 1 && on}
+                    onChange={(e) => {
+                      const next = e.target.checked
+                        ? [...tabs, c.id]
+                        : tabs.filter((id) => id !== c.id)
+                      if (!e.target.checked && current === c)
+                        go(target(ordered(available, next)[0].id))
+                      update(next)
+                    }}
+                  />
+                  <span>
+                    {label(c)}
+                    <small>{c.name.split(' - ').slice(1).join(' - ')}</small>
+                  </span>
+                </label>
+                {on && shown.length > 1 && (
+                  <div className="order">
+                    <button
+                      type="button"
+                      className="icon"
+                      title={`Move ${label(c)} up`}
+                      disabled={at === 0}
+                      onClick={() => move(c.id, at - 1)}
+                    >
+                      <ArrowUpIcon size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon"
+                      title={`Move ${label(c)} down`}
+                      disabled={at === shown.length - 1}
+                      onClick={() => move(c.id, at + 1)}
+                    >
+                      <ArrowDownIcon size={15} />
+                    </button>
+                    <DotsSixVerticalIcon size={16} className="grip" aria-hidden />
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
         <h3>Appearance</h3>
         <div className="segmented wide" role="radiogroup" aria-label="Theme">
@@ -405,20 +488,23 @@ function Workspace({ available }: { available: Course[] }) {
   const [modal, setModal] = useState<'tabs' | 'search' | null>(null)
   const [hidden, setHidden] = useState(narrow)
   const [focus, setFocus] = useState(false)
-  const shown = available.filter((c) => tabs.includes(c.id))
+  const shown = ordered(available, tabs)
   const current =
     available.find((c) => c.id === params.course) ??
     shown.find((c) => c.id === stored('last', 0)) ??
     shown.find((c) => label(c) === 'MATH 235') ??
     shown[0] ??
     available[0]
-  const queries = useMemo(() => available.map((c) => content(c.id)), [available])
+  // An unchecked course stays in the bar while it is open, and only then.
+  const visible = !current || shown.includes(current) ? shown : [...shown, current]
+  const ids = visible.map((c) => c.id).join()
+  const queries = useMemo(() => visible.map((c) => content(c.id)), [ids])
   const trees = useQueries({ queries })
   const activeTab = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     if (current) activeTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [current])
-  const tree = trees[available.indexOf(current)]
+  const tree = trees[visible.indexOf(current)]
   const modules = tree?.data?.modules
   const entries = useMemo(
     () => (current && modules ? flatten(current, modules) : []),
@@ -486,7 +572,6 @@ function Workspace({ available }: { available: Course[] }) {
     focus,
     toggleFocus: () => setFocus(!focus),
   }
-  const visible = tabs.includes(current.id) ? shown : [...shown, current]
   return (
     <>
       {!focus && (
@@ -498,12 +583,6 @@ function Workspace({ available }: { available: Course[] }) {
                 search={target(c.id)}
                 ref={c === current ? activeTab : undefined}
                 aria-current={c === current ? 'page' : undefined}
-                onPointerEnter={() => {
-                  const data = client.getQueryData(content(c.id).queryKey)
-                  const last = stored(`selected-${c.id}`, 0)
-                  if (data && last)
-                    warm(flatten(c, data.modules).find((f) => f.topic.id === last)?.topic)
-                }}
               >
                 {label(c)}
               </To>
@@ -521,7 +600,7 @@ function Workspace({ available }: { available: Course[] }) {
           <button
             type="button"
             className="search"
-            aria-label="Search all courses"
+            aria-label="Search your courses"
             onClick={() => setModal('search')}
           >
             <MagnifyingGlassIcon size={16} />
@@ -595,7 +674,7 @@ function Workspace({ available }: { available: Course[] }) {
       </main>
       {modal === 'search' && (
         <SearchDialog
-          entries={available.flatMap((c, i) => flatten(c, trees[i].data?.modules ?? []))}
+          entries={visible.flatMap((c, i) => flatten(c, trees[i]?.data?.modules ?? []))}
           pending={trees.some((q) => q.isPending)}
           choose={choose}
           close={() => setModal(null)}

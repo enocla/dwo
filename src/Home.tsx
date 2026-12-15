@@ -15,15 +15,7 @@ import {
 } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { type CSSProperties, useEffect, useMemo, useState } from 'react'
-import {
-  type Announcement,
-  announcements,
-  type Course,
-  download,
-  type Entry,
-  label,
-  warm,
-} from './data'
+import { type Announcement, announcements, type Course, download, type Entry, label } from './data'
 import { cleanHtml } from './html'
 import { Bar, type Chrome, Failure, FileIcon, To, when } from './ui'
 
@@ -265,11 +257,7 @@ export default function Home({
                 <ul className="links">
                   {recent.map((entry) => (
                     <li key={entry.topic.id}>
-                      <To
-                        search={{ course: course.id, file: entry.topic.id }}
-                        after={after}
-                        onPointerEnter={() => warm(entry.topic)}
-                      >
+                      <To search={{ course: course.id, file: entry.topic.id }} after={after}>
                         <FileIcon topic={entry.topic} />
                         <span>
                           {entry.topic.title}

@@ -952,16 +952,52 @@ dialog footer kbd {
 .check {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 2px 4px 2px 10px;
   border-radius: 8px;
-  cursor: pointer;
   transition: background var(--fast);
 }
 .check:hover {
   background: var(--hover);
 }
-.check span {
+.check[draggable="true"] {
+  cursor: grab;
+}
+.check.dragging {
+  background: var(--accent-tint);
+}
+.check label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.check .order {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink-subtle);
+}
+.check .order .icon {
+  width: 30px;
+  height: 30px;
+}
+.check .order .icon:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.check .grip {
+  margin-left: 2px;
+}
+@media (hover: none) {
+  .check .grip {
+    display: none;
+  }
+}
+.check label span {
   display: grid;
   font-weight: 500;
 }

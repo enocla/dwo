@@ -208,6 +208,24 @@ export function warm(topic?: Topic) {
   if (pdf(topic)) void loadPdf()
   void client.prefetchQuery(resource(topic.fileUrl, topic.updatedAt))
 }
+function findTopic(folders: Folder[], id: number): Topic | undefined {
+  for (const folder of folders) {
+    const found = folder.topics.find((t) => t.id === id) ?? findTopic(folder.modules, id)
+    if (found) return found
+  }
+}
+// Load whatever a link would show: its file, or the course home's announcements.
+export function prefetch({ course, file, home }: Selection) {
+  if (!course) return
+  if (home || !file) {
+    void client.prefetchQuery(announcements(course))
+    return
+  }
+  void client
+    .ensureQueryData(content(course))
+    .then((data) => warm(findTopic(data.modules, file)))
+    .catch(() => {})
+}
 
 export interface Announcement {
   id: number
