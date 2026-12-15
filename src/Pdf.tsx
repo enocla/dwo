@@ -9,50 +9,38 @@ import {
   XIcon,
 } from '@phosphor-icons/react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Document, Page, pdfjs } from 'react-pdf'
-import 'react-pdf/dist/Page/TextLayer.css'
-import 'react-pdf/dist/Page/AnnotationLayer.css'
 import { save, stored } from './data'
+// Must come before the viewer components, which read the library from a global.
+import { holdPdf, openPdf, pdfjsLib } from './pdfjs'
+import { EventBus, LinkTarget, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
+import 'pdfjs-dist/web/pdf_viewer.css'
 import { ToolSlot } from './ui'
-import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-pdfjs.GlobalWorkerOptions.workerSrc = worker
 
-const gap = 16
-const min = 50
-const max = 400
-const steps = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400]
+type PDFDocumentProxy = pdfjsLib.PDFDocumentProxy
+const { AnnotationMode, PixelsPerInch, TouchManager } = pdfjsLib
+
+// Zoom is relative to the page's resting width: at most 816 CSS px (a Letter page at 96 dpi),
+// or the available width when that is narrower. Pinches may go further than the buttons.
+const steps = [25, 33, 50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500, 600, 800]
+const min = 25
+const max = 1000
+// Pages re-render this long after the fingers stop; until then the current pixels stretch.
+const settle = 250
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 const narrow = () => matchMedia('(max-width: 760px)').matches
 
-type Section = { key: string; title: string; page?: number; url?: string; items: Section[] }
-type OutlineNode = { title: string; dest: unknown; url: string | null; items: OutlineNode[] }
-
-// Every page's height / width, read in the background after the first page renders.
-async function pageRatios(doc: PDFDocumentProxy) {
-  const ratios: number[] = []
-  let next = 1
-  await Promise.all(
-    Array.from({ length: Math.min(6, doc.numPages) }, async () => {
-      while (next <= doc.numPages) {
-        const number = next++
-        const viewport = (await doc.getPage(number)).getViewport({ scale: 1 })
-        ratios[number - 1] = viewport.height / viewport.width
-      }
-    }),
-  )
-  return ratios
+type Section = {
+  key: string
+  title: string
+  page?: number
+  dest?: unknown
+  url?: string
+  items: Section[]
 }
+type OutlineNode = { title: string; dest: unknown; url: string | null; items: OutlineNode[] }
+type Place = { page: number; top?: number; left?: number }
 
 async function resolveOutline(doc: PDFDocumentProxy): Promise<Section[]> {
   const outline = (await doc.getOutline().catch(() => null)) as OutlineNode[] | null
@@ -73,6 +61,7 @@ async function resolveOutline(doc: PDFDocumentProxy): Promise<Section[]> {
         key: prefix + i,
         title: item.title?.trim() || 'Untitled',
         page: await page(item.dest),
+        dest: item.dest ?? undefined,
         url: item.url ?? undefined,
         items: await walk(item.items ?? [], `${prefix}${i}.`),
       })),
@@ -84,11 +73,11 @@ async function resolveOutline(doc: PDFDocumentProxy): Promise<Section[]> {
 function Outline({
   items,
   current,
-  jump,
+  go,
 }: {
   items: Section[]
   current: number
-  jump: (page: number) => void
+  go: (section: Section) => void
 }) {
   const flat = useMemo(() => {
     const out: { section: Section; parents: string[] }[] = []
@@ -155,10 +144,7 @@ function Outline({
                   ref={isActive ? activeRow : undefined}
                   aria-current={isActive ? 'location' : undefined}
                   title={section.title}
-                  onClick={() => {
-                    if (section.page) jump(section.page)
-                    else if (section.url) window.open(section.url, '_blank', 'noopener,noreferrer')
-                  }}
+                  onClick={() => go(section)}
                 >
                   <span>{section.title}</span>
                   {section.page && <small>{section.page}</small>}
@@ -174,6 +160,29 @@ function Outline({
   return <div className="outline">{render(items, 0)}</div>
 }
 
+function Thumb({ doc, page, width }: { doc: PDFDocumentProxy; page: number; width: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    let task: ReturnType<pdfjsLib.PDFPageProxy['render']> | undefined
+    let cancelled = false
+    void doc.getPage(page).then((p) => {
+      const canvas = ref.current
+      if (cancelled || !canvas) return
+      const scale = (width * Math.min(2, devicePixelRatio)) / p.getViewport({ scale: 1 }).width
+      const viewport = p.getViewport({ scale })
+      canvas.width = Math.round(viewport.width)
+      canvas.height = Math.round(viewport.height)
+      task = p.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE })
+      task.promise.catch(() => {})
+    })
+    return () => {
+      cancelled = true
+      task?.cancel()
+    }
+  }, [doc, page, width])
+  return <canvas ref={ref} />
+}
+
 function Thumbs({
   doc,
   ratio,
@@ -187,7 +196,8 @@ function Thumbs({
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const width = 128
-  const size = Math.round(width * ratio) + 40
+  const height = Math.round(width * ratio)
+  const size = height + 40
   const list = useVirtualizer({
     count: doc.numPages,
     getScrollElement: () => scroller.current,
@@ -210,15 +220,9 @@ function Thumbs({
             style={{ transform: `translateY(${item.start}px)`, height: size }}
             onClick={() => jump(item.index + 1)}
           >
-            <Page
-              suspense={false}
-              pdf={doc}
-              pageNumber={item.index + 1}
-              width={width}
-              renderTextLayer={false}
-              renderAnnotationLayer={false}
-              loading={<div style={{ width, height: Math.round(width * ratio) }} />}
-            />
+            <div className="sheetThumb" style={{ width, height }}>
+              <Thumb doc={doc} page={item.index + 1} width={width} />
+            </div>
             <span>{item.index + 1}</span>
           </button>
         ))}
@@ -233,6 +237,7 @@ function Contents({
   ratio,
   current,
   jump,
+  go,
   close,
 }: {
   doc: PDFDocumentProxy
@@ -240,12 +245,12 @@ function Contents({
   ratio: number
   current: number
   jump: (page: number) => void
+  go: (section: Section) => void
   close: () => void
 }) {
   const [mode, setMode] = useState<'outline' | 'pages'>('outline')
   const showOutline = mode === 'outline' && outline.length > 0
-  function go(page: number) {
-    jump(page)
+  const done = () => {
     if (narrow()) close()
   }
   return (
@@ -273,209 +278,401 @@ function Contents({
         </button>
       </div>
       {showOutline ? (
-        <Outline items={outline} current={current} jump={go} />
+        <Outline
+          items={outline}
+          current={current}
+          go={(section) => {
+            go(section)
+            done()
+          }}
+        />
       ) : (
-        <Thumbs doc={doc} ratio={ratio} current={current} jump={go} />
+        <Thumbs
+          doc={doc}
+          ratio={ratio}
+          current={current}
+          jump={(page) => {
+            jump(page)
+            done()
+          }}
+        />
       )}
     </nav>
   )
 }
 
-export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: string }) {
+// After a link jump pdf.js focuses the target page's text for screen readers. That focus would
+// also scroll the page's top into view, undoing the jump, so it happens without scrolling.
+class Bus extends EventBus {
+  dispatch(name: string, data: { source?: { textLayer?: { div?: HTMLElement } } }) {
+    const div = name === 'textlayerrendered' ? data?.source?.textLayer?.div : undefined
+    if (div)
+      div.focus = (options?: FocusOptions) =>
+        HTMLElement.prototype.focus.call(div, { ...options, preventScroll: true })
+    super.dispatch(name, data)
+  }
+}
+
+// Width of the first page at 100% pdf.js scale, in CSS px.
+function naturalWidth(viewer: PDFViewer) {
+  const view = viewer.getPageView(0)
+  return view?.pdfPage?.getViewport({ scale: PixelsPerInch.PDF_TO_CSS_UNITS }).width ?? 816
+}
+
+export default function Pdf({
+  blob,
+  docKey,
+  storageKey,
+}: {
+  blob: Blob
+  docKey: string
+  storageKey: string
+}) {
   const slot = useContext(ToolSlot)
-  const frame = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
+  const viewerRef = useRef<PDFViewer>(null)
+  const linkRef = useRef<PDFLinkService>(null)
   const [doc, setDoc] = useState<PDFDocumentProxy>()
+  const [failed, setFailed] = useState(false)
   const [outline, setOutline] = useState<Section[]>([])
   const [ratio, setRatio] = useState(1.294)
-  const [zoom, setZoom] = useState(100)
-  const [space, setSpace] = useState(0)
+  const [current, setCurrent] = useState(1)
+  // pdf.js scale, and the scale that counts as 100%.
+  const [scale, setScale] = useState(1)
+  const [base, setBase] = useState(1)
   const [input, setInput] = useState<string>()
   const [panel, setPanel] = useState(() => stored<boolean | null>('contents', null))
-  const [ratios, setRatios] = useState<number[]>([])
   const count = doc?.numPages ?? 0
-  const width = Math.floor((Math.min(space, 816) * zoom) / 100)
+  const zoom = (scale / base) * 100
   const contentsOpen = !!doc && (panel ?? (outline.length > 0 && innerWidth >= 1200))
-  // Page sizes come from the PDF, never from the DOM, so every position is a pure function of
-  // the zoom. Measuring rendered pages made the virtualizer "correct" the scroll position
-  // with a stale offset after each zoom.
-  const size = useCallback(
-    (index: number) => Math.round(width * (ratios[index] ?? ratio)) + gap,
-    [width, ratios, ratio],
-  )
-  // A new key function makes the virtualizer recompute positions in this same render.
-  const getItemKey = useCallback((index: number) => index, [size])
-  const pages = useVirtualizer({
-    count,
-    getScrollElement: () => container.current,
-    estimateSize: size,
-    getItemKey,
-    overscan: 2,
-  })
-  const starts = useMemo(() => {
-    const out = [0]
-    for (let i = 0; i < count; i++) out.push(out[i] + size(i))
-    return out
-  }, [size, count])
-  const current = (pages.range?.startIndex ?? 0) + 1
+
+  useEffect(() => {
+    let cancelled = false
+    const release = holdPdf(docKey)
+    setFailed(false)
+    openPdf(docKey, blob).then(
+      async (loaded) => {
+        if (cancelled) return
+        const first = await loaded.getPage(1)
+        const viewport = first.getViewport({ scale: 1 })
+        if (cancelled) return
+        setRatio(viewport.height / viewport.width)
+        setDoc(loaded)
+        const sections = await resolveOutline(loaded)
+        if (!cancelled) setOutline(sections)
+      },
+      () => {
+        if (!cancelled) setFailed(true)
+      },
+    )
+    return () => {
+      cancelled = true
+      release()
+    }
+  }, [docKey, blob])
+
+  useEffect(() => {
+    const scroller = container.current
+    const pages = sheet.current
+    if (!doc || !scroller || !pages) return
+    const el: HTMLDivElement = scroller
+    const ac = new AbortController()
+    const { signal } = ac
+    const eventBus = new Bus()
+    const linkService = new PDFLinkService({
+      eventBus,
+      externalLinkTarget: LinkTarget.BLANK,
+      // A link moves to its target without changing the reader's zoom.
+      ignoreDestinationZoom: true,
+    })
+    const viewer = new PDFViewer({
+      container: el,
+      viewer: pages,
+      eventBus,
+      linkService,
+      annotationMode: AnnotationMode.ENABLE,
+      removePageBorders: true,
+      // Supported at runtime, missing from the published types: removes the viewer's listeners.
+      abortSignal: signal,
+    } as ConstructorParameters<typeof PDFViewer>[0])
+    linkService.setViewer(viewer)
+    viewerRef.current = viewer
+    linkRef.current = linkService
+
+    // The scale that counts as 100% for the current width.
+    function rest() {
+      const space = Math.max(0, el.clientWidth - (el.clientWidth < 600 ? 20 : 64))
+      return Math.min(space, 816) / naturalWidth(viewer)
+    }
+    let relative = 1
+    let ready = false
+    eventBus.on('pagesinit', () => {
+      const b = rest()
+      setBase(b)
+      viewer.currentScale = b
+      const saved = stored<Place | number>(storageKey, 1)
+      const place = typeof saved === 'number' ? { page: saved } : saved
+      if (place.page > 1 || place.top)
+        viewer.scrollPageIntoView({
+          pageNumber: clamp(place.page, 1, doc.numPages),
+          destArray:
+            place.top === undefined
+              ? undefined
+              : [null, { name: 'XYZ' }, place.left ?? 0, place.top, null],
+          allowNegativeOffset: true,
+        })
+      ready = true
+    })
+    eventBus.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => setCurrent(pageNumber))
+    eventBus.on('scalechanging', ({ scale: next }: { scale: number }) => {
+      setScale(next)
+      const b = rest()
+      if (b > 0) relative = next / b
+    })
+    let saveTimer = 0
+    eventBus.on(
+      'updateviewarea',
+      ({ location }: { location: { pageNumber: number; top: number; left: number } }) => {
+        if (!ready) return
+        clearTimeout(saveTimer)
+        saveTimer = window.setTimeout(
+          () =>
+            save(storageKey, {
+              page: location.pageNumber,
+              top: Math.round(location.top),
+              left: Math.round(location.left),
+            }),
+          200,
+        )
+      },
+    )
+    viewer.setDocument(doc)
+    linkService.setDocument(doc)
+
+    // Keep the zoom relative to the resting width when the panel or window resizes.
+    let width = el.clientWidth
+    const resize = new ResizeObserver(() => {
+      if (!ready || el.clientWidth === width || !el.clientWidth) return
+      width = el.clientWidth
+      const b = rest()
+      setBase(b)
+      viewer.currentScale = b * relative
+    })
+    resize.observe(el)
+
+    // Pinch and ctrl/cmd-wheel zoom as Firefox's viewer does: the layout scales at once around
+    // the fingers, existing pixels stretch, and pages redraw sharply once the gesture settles,
+    // keeping the old pixels on screen until the new ones are ready.
+    // pdf.js rounds every scale to hundredths, so tiny pinch steps would be lost. Carry the
+    // part that was rounded away into the next event, until the direction changes.
+    const unused = { wheel: 1, touch: 1, ticks: 0 }
+    function factorFor(factor: number, key: 'wheel' | 'touch') {
+      if (factor === 1) return 1
+      if ((unused[key] > 1 && factor < 1) || (unused[key] < 1 && factor > 1)) unused[key] = 1
+      const now = viewer.currentScale
+      const b = rest()
+      const wanted = clamp(now * factor * unused[key], (b * min) / 100, (b * max) / 100)
+      const next = Math.round(wanted * 100) / 100
+      unused[key] = next > 0 ? wanted / next : 1
+      return next / now
+    }
+    // The document point first under the fingers stays under them for the whole gesture,
+    // measured on the page itself so rounding never accumulates into drift.
+    type Anchor = { page: HTMLElement; fx: number; fy: number }
+    let anchor: Anchor | null = null
+    let anchorTimer = 0
+    function pointAt(x: number, y: number): Anchor | null {
+      let best: HTMLElement | null = null
+      let distance = Infinity
+      const { views } = viewer._getVisiblePages() as { views: { view: { div: HTMLElement } }[] }
+      for (const view of views) {
+        const r = view.view.div.getBoundingClientRect()
+        const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0
+        if (d < distance) {
+          distance = d
+          best = view.view.div
+        }
+      }
+      if (!best) return null
+      const r = best.getBoundingClientRect()
+      return { page: best, fx: (x - r.left) / r.width, fy: (y - r.top) / r.height }
+    }
+    function place(at: Anchor, x: number, y: number) {
+      const r = at.page.getBoundingClientRect()
+      el.scrollLeft += r.left + at.fx * r.width - x
+      el.scrollTop += r.top + at.fy * r.height - y
+    }
+    function zoomAt(factor: number, x: number, y: number) {
+      anchor ??= pointAt(x, y)
+      if (factor !== 1)
+        viewer.updateScale({ drawingDelay: settle, scaleFactor: factor, origin: [0, 0] })
+      if (anchor) place(anchor, x, y)
+    }
+    // Trackpad pinches arrive as a stream of wheel events with no start or end.
+    function wheelGesture() {
+      clearTimeout(anchorTimer)
+      anchorTimer = window.setTimeout(() => {
+        anchor = null
+      }, 150)
+    }
+    let gesture: { last: number } | null = null
+    let touching = 0
+    let mid: [number, number] | null = null
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        if (!e.ctrlKey && !e.metaKey) return
+        e.preventDefault()
+        if (gesture) return
+        const pinch =
+          e.ctrlKey &&
+          e.deltaMode === WheelEvent.DOM_DELTA_PIXEL &&
+          e.deltaX === 0 &&
+          e.deltaZ === 0
+        wheelGesture()
+        if (pinch && Math.abs(e.deltaY) < 60) {
+          zoomAt(factorFor(Math.exp(-e.deltaY / 100), 'wheel'), e.clientX, e.clientY)
+          return
+        }
+        // A mouse wheel: whole notches of 10%.
+        const delta =
+          e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? -e.deltaY / 30 : -Math.sign(e.deltaY)
+        unused.ticks += delta
+        const ticks = Math.trunc(unused.ticks)
+        unused.ticks -= ticks
+        if (ticks) zoomAt(factorFor(1.1 ** ticks, 'wheel'), e.clientX, e.clientY)
+      },
+      { passive: false, signal },
+    )
+    // Safari reports trackpad pinches as gesture events rather than ctrl-wheel.
+    type GestureEvent = Event & { scale: number; clientX: number; clientY: number }
+    el.addEventListener(
+      'touchstart',
+      (e) => {
+        touching = e.touches.length
+      },
+      { passive: true, signal },
+    )
+    for (const end of ['touchend', 'touchcancel'])
+      el.addEventListener(
+        end,
+        (e) => {
+          touching = (e as TouchEvent).touches.length
+        },
+        { passive: true, signal },
+      )
+    el.addEventListener(
+      'gesturestart',
+      (e) => {
+        e.preventDefault()
+        if (touching) return
+        gesture = { last: 1 }
+        anchor = null
+      },
+      { signal },
+    )
+    el.addEventListener(
+      'gesturechange',
+      (e) => {
+        e.preventDefault()
+        const g = e as GestureEvent
+        if (!gesture || !g.scale) return
+        const factor = g.scale / gesture.last
+        gesture.last = g.scale
+        zoomAt(factorFor(factor, 'wheel'), g.clientX, g.clientY)
+      },
+      { signal },
+    )
+    el.addEventListener(
+      'gestureend',
+      (e) => {
+        e.preventDefault()
+        gesture = null
+        anchor = null
+      },
+      { signal },
+    )
+    // Touch screens: two fingers pinch and pan together, as in a native document view.
+    const touch = new TouchManager({
+      container: el,
+      signal,
+      onPinchStart: () => {
+        unused.touch = 1
+        anchor = null
+        mid = null
+      },
+      onPinching: (
+        origin: [number, number],
+        before: number,
+        after: number,
+        dx: number,
+        dy: number,
+      ) => {
+        anchor ??= pointAt(origin[0], origin[1])
+        mid = [origin[0] + dx, origin[1] + dy]
+        zoomAt(factorFor(after / before, 'touch'), mid[0], mid[1])
+      },
+      onPanning: (dx: number, dy: number) => {
+        if (anchor && mid) {
+          mid = [mid[0] + dx, mid[1] + dy]
+          place(anchor, mid[0], mid[1])
+        } else viewer.panBy(dx, dy)
+      },
+      onPinchEnd: () => {
+        anchor = null
+        mid = null
+      },
+    })
+    return () => {
+      clearTimeout(saveTimer)
+      clearTimeout(anchorTimer)
+      resize.disconnect()
+      touch.destroy()
+      ac.abort()
+      viewer.setDocument(null as unknown as PDFDocumentProxy)
+      linkService.setDocument(null)
+      viewerRef.current = null
+      linkRef.current = null
+    }
+  }, [doc, storageKey])
+
   function jump(page: number) {
-    pages.scrollToIndex(Math.min(count, Math.max(1, page)) - 1, { align: 'start' })
+    const viewer = viewerRef.current
+    if (!viewer || !count) return
+    viewer.scrollPageIntoView({ pageNumber: clamp(Math.round(page), 1, count) })
+  }
+  function go(section: Section) {
+    if (section.dest && linkRef.current) void linkRef.current.goToDestination(section.dest as never)
+    else if (section.page) jump(section.page)
+    else if (section.url) window.open(section.url, '_blank', 'noopener,noreferrer')
+  }
+  // Buttons keep the top centre of the view in place.
+  function zoomTo(percent: number) {
+    const viewer = viewerRef.current
+    const el = container.current
+    if (!viewer || !el) return
+    const target = (base * clamp(percent, min, max)) / 100
+    if (Math.abs(target - viewer.currentScale) < 0.005) return
+    const center = (el.scrollLeft + el.clientWidth / 2) / Math.max(1, el.scrollWidth)
+    viewer.currentScale = target
+    el.scrollLeft = center * el.scrollWidth - el.clientWidth / 2
   }
   function toggleContents(open: boolean) {
     setPanel(open)
     save('contents', open)
   }
-
-  // Zooming keeps one point of the document fixed: the pointer for a pinch, the top centre
-  // otherwise. The point is stored as a page and a fraction of that page.
-  type Anchor = { ax: number; ay: number; page: number; fy: number; fx: number }
-  const anchor = useRef<Anchor | null>(null)
-  const committed = useRef({ width, size, starts })
-  const zoomRef = useRef(zoom)
-  zoomRef.current = zoom
-  // ax, ay are relative to the scroll viewport. Uses the geometry currently on screen.
-  function locate(ax: number, ay: number): (Anchor & { x: number; y: number }) | null {
-    const el = container.current
-    const s = sheet.current
-    const { width: w, size: sizeOf, starts: at } = committed.current
-    if (!el || !s || !w || at.length < 2) return null
-    const x = el.scrollLeft + ax - s.offsetLeft
-    const y = el.scrollTop + ay - s.offsetTop
-    let page = 0
-    while (page < at.length - 2 && y >= at[page + 1]) page++
-    return { ax, ay, page, fy: (y - at[page]) / (sizeOf(page) - gap), fx: x / w, x, y }
-  }
-  function capture(clientX?: number, clientY?: number) {
-    const el = container.current
-    if (!el) return null
-    const box = el.getBoundingClientRect()
-    const found = locate(
-      clientX === undefined ? el.clientWidth / 2 : clientX - box.left,
-      clientY === undefined ? 0 : clientY - box.top,
-    )
-    anchor.current = found
-    return found
-  }
-  const captureRef = useRef(capture)
-  captureRef.current = capture
-  function zoomTo(next: number) {
-    const value = clamp(next, min, max)
-    if (Math.abs(value - zoom) < 0.5) return
-    capture()
-    setZoom(value)
-  }
-  useLayoutEffect(() => {
-    const prev = committed.current
-    const el = container.current
-    const s = sheet.current
-    if (s) s.style.transform = ''
-    if (prev.size === size) return
-    // Without a pinch or button anchor (a resize, or page sizes arriving), keep the top edge.
-    const explicit = anchor.current
-    const target = explicit ?? locate(0, 0)
-    anchor.current = null
-    committed.current = { width, size, starts }
-    if (!el || !s || !target || target.page >= count || !prev.width) return
-    const y = starts[target.page] + target.fy * (size(target.page) - gap)
-    el.scrollTop = s.offsetTop + y - target.ay
-    if (explicit) el.scrollLeft = s.offsetLeft + target.fx * width - target.ax
-  }, [size, width, starts, count])
-  // Trackpad pinches arrive as ctrl+wheel (Chrome, Firefox) or gesture events (Safari).
-  // Scale the rendered pages while the fingers move, then re-render once they settle.
-  useEffect(() => {
-    const target = frame.current
-    if (!target) return
-    let gesture: { base: number; scale: number; timer?: number; safari?: boolean } | null = null
-    function begin(x: number, y: number) {
-      if (gesture) return gesture
-      const origin = captureRef.current(x, y)
-      if (sheet.current && origin)
-        sheet.current.style.transformOrigin = `${origin.x}px ${origin.y}px`
-      gesture = { base: zoomRef.current, scale: 1 }
-      return gesture
-    }
-    function update(g: NonNullable<typeof gesture>, scale: number) {
-      g.scale = clamp(g.base * scale, min, max) / g.base
-      if (sheet.current) sheet.current.style.transform = `scale(${g.scale})`
-    }
-    function finish() {
-      const g = gesture
-      if (!g) return
-      gesture = null
-      clearTimeout(g.timer)
-      const next = g.base * g.scale
-      if (Math.abs(next - g.base) < 0.5) {
-        anchor.current = null
-        if (sheet.current) sheet.current.style.transform = ''
-      } else setZoom(next)
-    }
-    function wheel(e: WheelEvent) {
-      if (!e.ctrlKey) return
-      e.preventDefault()
-      if (gesture?.safari) return
-      const g = begin(e.clientX, e.clientY)
-      const delta = clamp(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, -40, 40)
-      update(g, g.scale * Math.exp(-delta / 100))
-      clearTimeout(g.timer)
-      g.timer = window.setTimeout(finish, 160)
-    }
-    type GestureEvent = Event & { scale: number; clientX: number; clientY: number }
-    function start(e: Event) {
-      e.preventDefault()
-      const { clientX, clientY } = e as GestureEvent
-      begin(clientX, clientY).safari = true
-    }
-    function change(e: Event) {
-      e.preventDefault()
-      if (gesture) update(gesture, (e as GestureEvent).scale)
-    }
-    function end(e: Event) {
-      e.preventDefault()
-      finish()
-    }
-    target.addEventListener('wheel', wheel, { passive: false })
-    target.addEventListener('gesturestart', start)
-    target.addEventListener('gesturechange', change)
-    target.addEventListener('gestureend', end)
-    return () => {
-      if (gesture) clearTimeout(gesture.timer)
-      target.removeEventListener('wheel', wheel)
-      target.removeEventListener('gesturestart', start)
-      target.removeEventListener('gesturechange', change)
-      target.removeEventListener('gestureend', end)
-    }
-  }, [])
-
-  const restored = useRef(false)
-  useEffect(() => {
-    if (!count || !width || restored.current) return
-    restored.current = true
-    const page = stored(storageKey, 1)
-    if (page > 1)
-      requestAnimationFrame(() =>
-        pages.scrollToIndex(Math.min(page, count) - 1, { align: 'start' }),
-      )
-  }, [count, width, storageKey, pages])
-  useEffect(() => {
-    if (!count || !width) return
-    const timeout = setTimeout(() => save(storageKey, current), 150)
-    return () => clearTimeout(timeout)
-  }, [count, width, current, storageKey])
-  useEffect(() => {
-    const element = container.current
-    if (!element) return
-    const observer = new ResizeObserver(() =>
-      setSpace(Math.max(0, element.clientWidth - (element.clientWidth < 600 ? 20 : 64))),
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
   const up = steps.find((s) => s > zoom + 0.5) ?? max
   const down = steps.findLast((s) => s < zoom - 0.5) ?? min
-  const fit = (100 * space) / Math.min(space, 816)
+  const fit = (() => {
+    const el = container.current
+    const viewer = viewerRef.current
+    if (!el || !viewer || !doc) return 100
+    const space = Math.max(0, el.clientWidth - (el.clientWidth < 600 ? 20 : 64))
+    return (100 * space) / naturalWidth(viewer) / base
+  })()
   return (
-    <div ref={frame} className="pdf">
+    <div className="pdf">
       {doc && contentsOpen && (
         <Contents
           doc={doc}
@@ -483,60 +680,15 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
           ratio={ratio}
           current={current}
           jump={jump}
+          go={go}
           close={() => toggleContents(false)}
         />
       )}
       <div className="stage">
         <div ref={container} className="scroll">
-          <Document
-            suspense={false}
-            file={blob}
-            loading=""
-            externalLinkTarget="_blank"
-            onItemClick={({ pageNumber }) => jump(pageNumber)}
-            onLoadSuccess={async (loaded) => {
-              const page = await loaded.getPage(1)
-              const viewport = page.getViewport({ scale: 1 })
-              setRatio(viewport.height / viewport.width)
-              setDoc(loaded)
-              void pageRatios(loaded).then(setRatios)
-              setOutline(await resolveOutline(loaded))
-            }}
-          >
-            {width > 0 && (
-              <div
-                ref={sheet}
-                className="sheet"
-                style={{ height: starts[count], width, position: 'relative' }}
-              >
-                {pages.getVirtualItems().map((item) => (
-                  <div
-                    key={item.key}
-                    data-index={item.index}
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      transform: `translateY(${item.start}px)`,
-                      height: item.size,
-                      width,
-                    }}
-                  >
-                    <Page
-                      suspense={false}
-                      width={width}
-                      pageNumber={item.index + 1}
-                      devicePixelRatio={Math.min(
-                        Math.max(1.5, window.devicePixelRatio),
-                        4096 / width,
-                      )}
-                      loading={<div style={{ height: item.size - gap }} />}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </Document>
+          <div ref={sheet} className="pdfViewer" />
         </div>
+        {failed && <div className="center muted overlay">Could not open this PDF.</div>}
         {count > 0 &&
           slot &&
           createPortal(
@@ -586,7 +738,7 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
                 type="button"
                 className="zoomPart"
                 title="Zoom out"
-                disabled={zoom <= min}
+                disabled={zoom <= min + 0.5}
                 onClick={() => zoomTo(down)}
               >
                 <MinusIcon size={16} />
@@ -603,7 +755,7 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
                 type="button"
                 className="zoomPart"
                 title="Zoom in"
-                disabled={zoom >= max}
+                disabled={zoom >= max - 0.5}
                 onClick={() => zoomTo(up)}
               >
                 <PlusIcon size={16} />

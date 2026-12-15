@@ -205,8 +205,16 @@ export function resource(path: string, updated?: string | null) {
 export const loadPdf = () => import('./Pdf')
 export function warm(topic?: Topic) {
   if (!topic?.fileUrl || topic.locked) return
-  if (pdf(topic)) void loadPdf()
-  void client.prefetchQuery(resource(topic.fileUrl, topic.updatedAt))
+  const file = resource(topic.fileUrl, topic.updatedAt)
+  if (!pdf(topic)) {
+    void client.prefetchQuery(file)
+    return
+  }
+  // A PDF is also parsed ahead, so opening it only has to draw.
+  void loadPdf()
+  void Promise.all([import('./pdfjs'), client.fetchQuery(file)])
+    .then(([{ preopen }, blob]) => preopen(`${topic.id}-${topic.updatedAt}`, blob))
+    .catch(() => {})
 }
 function findTopic(folders: Folder[], id: number): Topic | undefined {
   for (const folder of folders) {

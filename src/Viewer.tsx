@@ -55,7 +55,11 @@ function File({ topic, blob, url }: { topic: Topic; blob: Blob; url: string }) {
   if (pdf(topic) || blob.type.includes('pdf'))
     return (
       <Suspense fallback={loading}>
-        <Pdf blob={blob} storageKey={`page-${topic.id}-${topic.updatedAt}`} />
+        <Pdf
+          blob={blob}
+          docKey={`${topic.id}-${topic.updatedAt}`}
+          storageKey={`page-${topic.id}-${topic.updatedAt}`}
+        />
       </Suspense>
     )
   if (blob.type.includes('html') || /\.html?$/i.test(topic.fileName ?? ''))

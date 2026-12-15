@@ -602,16 +602,22 @@ audio {
   inset: 0;
   overflow: auto;
   overflow-anchor: none;
+  /* The browser scrolls; two-finger pinches belong to the document, not the page. */
+  touch-action: pan-x pan-y;
 }
-.react-pdf__Document {
-  width: max-content;
-  margin: 24px auto;
+.scroll .pdfViewer {
+  padding: 24px 0 8px;
 }
-.react-pdf__Page {
-  background: #fff;
+.scroll .pdfViewer.removePageBorders .page {
+  display: block;
+  margin: 0 auto 16px;
   box-shadow:
     0 0 0 1px rgb(0 0 0 / 0.04),
     0 1px 3px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.4));
+}
+.stage > .overlay {
+  position: absolute;
+  inset: 0;
 }
 .tools {
   display: flex;
@@ -768,17 +774,23 @@ audio {
   gap: 6px;
   padding-top: 10px;
 }
-.thumb .react-pdf__Page {
+.sheetThumb {
+  background: #fff;
   border-radius: 3px;
   overflow: hidden;
   outline: 2px solid transparent;
   outline-offset: 2px;
   transition: outline-color var(--fast);
 }
-.thumb:hover .react-pdf__Page {
+.sheetThumb canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.thumb:hover .sheetThumb {
   outline-color: var(--hairline);
 }
-.thumb[aria-current] .react-pdf__Page {
+.thumb[aria-current] .sheetThumb {
   outline-color: var(--ink-muted);
 }
 .thumb span {
@@ -1451,8 +1463,8 @@ dialog footer kbd {
   .tools .zoomPart {
     display: none;
   }
-  .react-pdf__Document {
-    margin-top: 12px;
+  .scroll .pdfViewer {
+    padding-top: 12px;
   }
   .home {
     padding: 24px 16px 72px;

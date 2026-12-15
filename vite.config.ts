@@ -13,6 +13,8 @@ export default defineConfig(({ command }) => {
   const allowedHosts = key ? hostnames() : []
   return {
     plugins: [react()],
+    // The PDF viewer loads lazily; bundling it up front avoids a dev reload on the first PDF.
+    optimizeDeps: { include: ['pdfjs-dist', 'pdfjs-dist/web/pdf_viewer.mjs'] },
     define: { 'import.meta.env.LOCAL_API': JSON.stringify(Boolean(key)) },
     server: {
       host: '127.0.0.1',
