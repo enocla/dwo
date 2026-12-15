@@ -30,6 +30,7 @@ session cookie directly. No OAuth app registration, API keys or browser renderin
 - `GET {LP}/users/whoami`
 - `GET {LP}/enrollments/myenrollments/?orgUnitTypeId=3&sortBy=-StartDate`: courses (paged via `PagingInfo.Bookmark`)
 - `GET {LP}/courses/{ou}`: course details, `Path` = content root
+- `GET {LP}/courses/{ou}/image?width&height`: course banner JPEG. Without a size it is a small thumbnail
 - `GET {LE}/{ou}/classlist/`
 
 ### Announcements

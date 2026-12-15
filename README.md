@@ -83,6 +83,7 @@ Authenticate as above (`X-API-Key`). Errors are `{"error":{"code","message","ret
 | `GET /me` | Signed-in user |
 | `GET /courses[?current=true]` | Enrollments with semester, dates and role |
 | `GET /courses/:ou` | Course details, unread counts, progress |
+| `GET /courses/:ou/image` | The course banner image, at the largest size LEARN has |
 | `GET /courses/:ou/announcements[/:id]` | Announcements, attachments at `.../:id/attachments/:file` |
 | `GET /courses/:ou/content` | Module and topic tree. File topics have a `fileUrl` |
 | `GET /courses/:ou/content/topics/:id[/file]` | Topic metadata or the file itself |

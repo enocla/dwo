@@ -73,7 +73,7 @@ export function allowedClient(
 }
 
 const readable =
-  /^\/api\/v1\/courses\/\d+\/(?:content(?:\/topics\/\d+\/file)?|announcements(?:\/\d+\/attachments\/\d+)?)$/
+  /^\/api\/v1\/courses\/\d+\/(?:image|content(?:\/topics\/\d+\/file)?|announcements(?:\/\d+\/attachments\/\d+)?)$/
 
 // Keep the owner key scoped to the workspace's read-only requests.
 export function workspacePath(url: string) {

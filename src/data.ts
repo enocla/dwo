@@ -12,6 +12,7 @@ export interface Course {
   name: string
   pinned: boolean
   learnUrl: string
+  imageUrl: string | null
 }
 export interface Topic {
   id: number
@@ -222,11 +223,17 @@ function findTopic(folders: Folder[], id: number): Topic | undefined {
     if (found) return found
   }
 }
-// Load whatever a link would show: its file, or the course home's announcements.
+// A course banner rarely changes, so it is cached as one fixed version.
+export const banner = (url: string) => resource(url, 'banner')
+// Load whatever a link would show: its file, or the course home's announcements and banner.
 export function prefetch({ course, file, home }: Selection) {
   if (!course) return
   if (home || !file) {
     void client.prefetchQuery(announcements(course))
+    const url = client
+      .getQueryData(courses().queryKey)
+      ?.items.find((c) => c.id === course)?.imageUrl
+    if (url) void client.prefetchQuery(banner(url))
     return
   }
   void client

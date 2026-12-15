@@ -15,7 +15,15 @@ import {
 } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { type CSSProperties, useEffect, useMemo, useState } from 'react'
-import { type Announcement, announcements, type Course, download, type Entry, label } from './data'
+import {
+  type Announcement,
+  announcements,
+  banner,
+  type Course,
+  download,
+  type Entry,
+  label,
+} from './data'
 import { cleanHtml } from './html'
 import { Bar, type Chrome, Failure, FileIcon, To, when } from './ui'
 
@@ -120,6 +128,47 @@ function Story({ item, index }: { item: Announcement; index: number }) {
   )
 }
 
+// A top-to-bottom fade as an ordered (Bayer 8×8) dither, one SVG unit per cell. It tiles
+// sideways as the banner's mask, so the image breaks into pixels as it meets the page.
+const rows = 64
+const dither = (() => {
+  let cells = ''
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < 8; x++) {
+      let rank = 0
+      for (let bit = 0; bit < 3; bit++)
+        rank = (rank << 2) | ((((x ^ y) >> bit) & 1) << 1) | ((y >> bit) & 1)
+      if (rank < (1 - (y + 0.5) / rows) * 64) cells += `M${x} ${y}h1v1h-1z`
+    }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 ${rows}" shape-rendering="crispEdges"><path d="${cells}"/></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+})()
+
+// The course image from LEARN. Its space is held while it loads, and it is dropped if it fails.
+function Banner({ url }: { url: string }) {
+  const image = useQuery(banner(url))
+  const [src, setSrc] = useState<string>()
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!image.data) return
+    const next = URL.createObjectURL(image.data)
+    setSrc(next)
+    return () => URL.revokeObjectURL(next)
+  }, [image.data])
+  if (image.isError || failed) return null
+  return (
+    <div
+      className={`banner${loaded ? ' loaded' : ''}`}
+      style={{ '--dither': dither, '--rows': rows } as CSSProperties}
+    >
+      {src && (
+        <img src={src} alt="" onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
+      )}
+    </div>
+  )
+}
+
 export default function Home({
   course,
   entries,
@@ -174,6 +223,7 @@ export default function Home({
         <strong>Course home</strong>
       </Bar>
       <div className="canvas page">
+        {course.imageUrl && <Banner key={course.imageUrl} url={course.imageUrl} />}
         <div className="home">
           <header className="hero rise">
             {term && <span className="eyebrow">{term}</span>}
