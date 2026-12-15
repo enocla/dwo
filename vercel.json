@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/*.js": {
+      "includeFiles": "{worker/**,lib/browser.js,lib/interaction.js}",
+      "maxDuration": 120
+    }
+  }
+}

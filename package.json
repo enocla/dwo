@@ -1,0 +1,25 @@
+{
+  "name": "dwo",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test",
+    "browser": "node scripts/browser.js",
+    "pages": "node scripts/pages.js",
+    "agent": "node scripts/agent.js",
+    "bridge": "node scripts/bridge.js",
+    "approve": "node --env-file-if-exists=.env.local scripts/approve.js"
+  },
+  "dependencies": {
+    "@vercel/sandbox": "^5.3.1",
+    "playwright-core": "^1.66.0"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "4.6.7"
+    }
+  }
+}
