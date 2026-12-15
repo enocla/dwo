@@ -1,6 +1,12 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query'
 import { createStore, get, set, delMany, keys, clear } from 'idb-keyval'
 
+export type Selection = { course?: number; file?: number; home?: true }
+// The canonical place a course opens: its last file, or its home page.
+export function target(course: number): Selection {
+  const file = stored(`selected-${course}`, 0)
+  return file ? { course, file } : { course, home: true }
+}
 export interface Course {
   id: number
   name: string

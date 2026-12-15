@@ -1,13 +1,59 @@
 import {
   CircleNotchIcon,
+  CornersInIcon,
+  CornersOutIcon,
   FileHtmlIcon,
   FileIcon as PlainFileIcon,
   FilePdfIcon,
   LinkSimpleIcon,
   SidebarSimpleIcon,
 } from '@phosphor-icons/react'
-import type { ReactNode } from 'react'
-import { pdf, type Topic } from './data'
+import { useRouter } from '@tanstack/react-router'
+import { type ComponentProps, createContext, type ReactNode } from 'react'
+import { pdf, type Selection, type Topic } from './data'
+
+// A real link, so Cmd/Ctrl-click, middle-click and "Copy link" work. A plain click navigates
+// in place and pushes one history entry.
+export function To({
+  search,
+  after,
+  onClick,
+  ...rest
+}: Omit<ComponentProps<'a'>, 'href'> & { search: Selection; after?: () => void }) {
+  const router = useRouter()
+  const href = router.buildLocation({ to: '/', search }).href
+  return (
+    <a
+      {...rest}
+      href={href}
+      onClick={(e) => {
+        onClick?.(e)
+        if (
+          e.defaultPrevented ||
+          e.button !== 0 ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.shiftKey ||
+          e.altKey
+        )
+          return
+        e.preventDefault()
+        after?.()
+        if (router.state.location.href !== href) void router.navigate({ to: '/', search })
+      }}
+    />
+  )
+}
+
+// Where the open file puts its own controls (the PDF toolbar) inside the bar.
+export const ToolSlot = createContext<HTMLElement | null>(null)
+
+export type Chrome = {
+  hidden: boolean
+  show: () => void
+  focus: boolean
+  toggleFocus: () => void
+}
 
 export function FileIcon({ topic }: { topic: Topic }) {
   const isPdf = pdf(topic)
@@ -59,27 +105,39 @@ export function Failure({ error, retry }: { error: Error; retry: () => void }) {
   )
 }
 
-// The bar above the main panel: sidebar toggle, title, actions.
+// The bar above the main panel: sidebar toggle, title, file controls, actions.
 export function Bar({
-  hidden,
-  show,
+  chrome,
   children,
+  tools,
   actions,
 }: {
-  hidden: boolean
-  show: () => void
+  chrome: Chrome
   children: ReactNode
+  tools?: ReactNode
   actions?: ReactNode
 }) {
   return (
     <div className="bar">
-      {hidden && (
-        <button type="button" className="icon" title="Show sidebar" onClick={show}>
+      {chrome.hidden && !chrome.focus && (
+        <button type="button" className="icon" title="Show sidebar" onClick={chrome.show}>
           <SidebarSimpleIcon size={18} />
         </button>
       )}
       <div className="crumbs">{children}</div>
-      {actions && <div className="actions">{actions}</div>}
+      {tools}
+      <div className="actions">
+        {actions}
+        <button
+          type="button"
+          className="icon"
+          title={chrome.focus ? 'Exit focus mode (Esc)' : 'Focus mode'}
+          aria-pressed={chrome.focus}
+          onClick={chrome.toggleFocus}
+        >
+          {chrome.focus ? <CornersInIcon size={18} /> : <CornersOutIcon size={18} />}
+        </button>
+      </div>
     </div>
   )
 }

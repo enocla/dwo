@@ -1,3 +1,11 @@
+/* Clash Grotesk by Indian Type Foundry, from Fontshare (ITF Free Font License). */
+@font-face {
+  font-family: "Clash Grotesk";
+  src: url("./fonts/ClashGrotesk-Variable.woff2") format("woff2");
+  font-weight: 200 700;
+  font-style: normal;
+  font-display: swap;
+}
 /* Perplexity-style tokens. light-dark() follows color-scheme, which the theme setting overrides. */
 :root {
   color-scheme: light dark;
@@ -29,7 +37,7 @@
     transparent 60%
   );
   --sans: "Inter Variable", Inter, system-ui, sans-serif;
-  --serif: "Newsreader Variable", Newsreader, Georgia, serif;
+  --display: "Clash Grotesk", var(--sans);
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --fast: 120ms;
   --med: 220ms;
@@ -111,9 +119,9 @@ svg {
 }
 .row:focus-visible,
 .section button:focus-visible,
-.matches button:focus-visible,
+.matches a:focus-visible,
 .links :focus-visible,
-nav button:focus-visible {
+nav a:focus-visible {
   outline-offset: -2px;
 }
 .muted {
@@ -190,6 +198,21 @@ nav button:focus-visible {
 .icon.round {
   border-radius: 9999px;
   border: 1px solid var(--hairline);
+}
+/* The course picker shows only while the header is hovered (or the button has keyboard focus).
+   Touch screens can't hover, so it stays visible there. */
+@media (hover: hover) {
+  .top .icon.round {
+    opacity: 0;
+    transition:
+      opacity var(--med) var(--ease),
+      background var(--fast),
+      color var(--fast);
+  }
+  .top:hover .icon.round,
+  .top .icon.round:focus-visible {
+    opacity: 1;
+  }
 }
 .btn {
   display: inline-flex;
@@ -305,7 +328,9 @@ kbd {
   overflow-x: auto;
   scrollbar-width: none;
 }
-.top nav button {
+.top nav a {
+  display: inline-flex;
+  align-items: center;
   height: 32px;
   padding: 0 14px;
   border-radius: 9999px;
@@ -316,11 +341,11 @@ kbd {
     background var(--med) var(--ease),
     color var(--fast);
 }
-.top nav button:hover {
+.top nav a:hover {
   background: var(--hover);
   color: var(--ink);
 }
-.top nav button[aria-current] {
+.top nav a[aria-current] {
   background: var(--tonal);
   color: var(--ink);
 }
@@ -347,6 +372,10 @@ kbd {
 }
 
 /* Layout */
+.workspace.focus {
+  height: 100dvh;
+  animation: fade var(--med) var(--ease);
+}
 .workspace {
   height: calc(100dvh - 52px);
   display: flex;
@@ -381,8 +410,18 @@ kbd {
 }
 .actions {
   display: flex;
+  justify-content: flex-end;
   gap: 2px;
   margin-left: auto;
+}
+/* With file controls, title and actions split the remaining width so the controls sit centred. */
+.slot {
+  display: flex;
+  flex: none;
+}
+.bar:has(.tools) .crumbs,
+.bar:has(.tools) .actions {
+  flex: 1 1 0;
 }
 
 /* File tree */
@@ -537,7 +576,8 @@ audio {
   text-align: center;
 }
 .center h3 {
-  font: 400 24px / 30px var(--serif);
+  font: 500 22px / 28px var(--display);
+  letter-spacing: 0;
 }
 .loading {
   display: inline-flex;
@@ -565,7 +605,7 @@ audio {
 }
 .react-pdf__Document {
   width: max-content;
-  margin: 24px auto 88px;
+  margin: 24px auto;
 }
 .react-pdf__Page {
   background: #fff;
@@ -574,22 +614,12 @@ audio {
     0 1px 3px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.4));
 }
 .tools {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  translate: -50% 0;
-  z-index: 5;
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px;
-  border: 1px solid var(--hairline-soft);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow-3);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  animation: rise var(--slow) var(--ease) both;
+  animation: fade var(--med) var(--ease) both;
 }
 .tools button {
   width: 32px;
@@ -777,7 +807,7 @@ audio {
   text-align: left;
 }
 .card h1 {
-  font: 400 36px / 40px var(--serif);
+  font: 600 32px / 38px var(--display);
 }
 .card p {
   margin-top: -8px;
@@ -861,7 +891,7 @@ dialog::backdrop {
   overflow: auto;
   padding: 6px;
 }
-.matches button {
+.matches a {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -870,8 +900,8 @@ dialog::backdrop {
   border-radius: 8px;
   text-align: left;
 }
-.matches button:hover,
-.matches button.highlight {
+.matches a:hover,
+.matches a.highlight {
   background: var(--subtle);
 }
 .matches small {
@@ -906,7 +936,8 @@ dialog footer kbd {
   justify-content: space-between;
 }
 .settings h2 {
-  font: 400 26px / 32px var(--serif);
+  font: 500 24px / 30px var(--display);
+  letter-spacing: 0;
 }
 .settings h3 {
   margin: 20px 0 8px;
@@ -1014,8 +1045,7 @@ dialog footer kbd {
 }
 .hero h1 {
   margin-top: 12px;
-  font: 400 36px / 42px var(--serif);
-  letter-spacing: -0.01em;
+  font: 600 36px / 42px var(--display);
   text-wrap: balance;
 }
 .feed {
@@ -1024,7 +1054,8 @@ dialog footer kbd {
   padding-top: 24px;
 }
 .feed > h2 {
-  font: 400 24px / 30px var(--serif);
+  font: 500 22px / 28px var(--display);
+  letter-spacing: 0;
 }
 .story {
   padding: 24px 0;
@@ -1056,7 +1087,8 @@ dialog footer kbd {
 }
 .story h3 {
   margin-bottom: 10px;
-  font: 400 22px / 28px var(--serif);
+  font: 500 20px / 26px var(--display);
+  letter-spacing: 0;
   text-wrap: pretty;
 }
 .prose {
@@ -1087,7 +1119,7 @@ dialog footer kbd {
 .prose h2,
 .prose h3,
 .prose h4 {
-  font: 500 18px / 26px var(--serif);
+  font: 500 17px / 24px var(--display);
 }
 .prose a {
   color: var(--accent);
@@ -1371,9 +1403,8 @@ dialog footer kbd {
     width: min(300px, 85%);
     box-shadow: var(--shadow-3);
   }
-  .tools {
-    bottom: 12px;
-    padding: 3px;
+  .bar:has(.tools) .crumbs {
+    display: none;
   }
   .tools i {
     margin: 0 2px;
@@ -1381,7 +1412,7 @@ dialog footer kbd {
   .tools button {
     width: 30px;
   }
-  .tools .zoom {
+  .tools .zoomPart {
     display: none;
   }
   .react-pdf__Document {

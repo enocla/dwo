@@ -10,11 +10,21 @@ import {
 } from '@phosphor-icons/react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { Document, Page, pdfjs } from 'react-pdf'
 import 'react-pdf/dist/Page/TextLayer.css'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import { save, stored } from './data'
+import { ToolSlot } from './ui'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 pdfjs.GlobalWorkerOptions.workerSrc = worker
 
@@ -27,6 +37,22 @@ const narrow = () => matchMedia('(max-width: 760px)').matches
 
 type Section = { key: string; title: string; page?: number; url?: string; items: Section[] }
 type OutlineNode = { title: string; dest: unknown; url: string | null; items: OutlineNode[] }
+
+// Every page's height / width, read in the background after the first page renders.
+async function pageRatios(doc: PDFDocumentProxy) {
+  const ratios: number[] = []
+  let next = 1
+  await Promise.all(
+    Array.from({ length: Math.min(6, doc.numPages) }, async () => {
+      while (next <= doc.numPages) {
+        const number = next++
+        const viewport = (await doc.getPage(number)).getViewport({ scale: 1 })
+        ratios[number - 1] = viewport.height / viewport.width
+      }
+    }),
+  )
+  return ratios
+}
 
 async function resolveOutline(doc: PDFDocumentProxy): Promise<Section[]> {
   const outline = (await doc.getOutline().catch(() => null)) as OutlineNode[] | null
@@ -185,6 +211,7 @@ function Thumbs({
             onClick={() => jump(item.index + 1)}
           >
             <Page
+              suspense={false}
               pdf={doc}
               pageNumber={item.index + 1}
               width={width}
@@ -255,6 +282,7 @@ function Contents({
 }
 
 export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: string }) {
+  const slot = useContext(ToolSlot)
   const frame = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
@@ -265,16 +293,31 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
   const [space, setSpace] = useState(0)
   const [input, setInput] = useState<string>()
   const [panel, setPanel] = useState(() => stored<boolean | null>('contents', null))
+  const [ratios, setRatios] = useState<number[]>([])
   const count = doc?.numPages ?? 0
   const width = Math.floor((Math.min(space, 816) * zoom) / 100)
-  const height = Math.round(width * ratio) + gap
   const contentsOpen = !!doc && (panel ?? (outline.length > 0 && innerWidth >= 1200))
+  // Page sizes come from the PDF, never from the DOM, so every position is a pure function of
+  // the zoom. Measuring rendered pages made the virtualizer "correct" the scroll position
+  // with a stale offset after each zoom.
+  const size = useCallback(
+    (index: number) => Math.round(width * (ratios[index] ?? ratio)) + gap,
+    [width, ratios, ratio],
+  )
+  // A new key function makes the virtualizer recompute positions in this same render.
+  const getItemKey = useCallback((index: number) => index, [size])
   const pages = useVirtualizer({
     count,
     getScrollElement: () => container.current,
-    estimateSize: () => height,
+    estimateSize: size,
+    getItemKey,
     overscan: 2,
   })
+  const starts = useMemo(() => {
+    const out = [0]
+    for (let i = 0; i < count; i++) out.push(out[i] + size(i))
+    return out
+  }, [size, count])
   const current = (pages.range?.startIndex ?? 0) + 1
   function jump(page: number) {
     pages.scrollToIndex(Math.min(count, Math.max(1, page)) - 1, { align: 'start' })
@@ -284,23 +327,35 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
     save('contents', open)
   }
 
-  // Zooming keeps one point of the document fixed: the pointer for a pinch, the top centre otherwise.
-  const anchor = useRef<{ ax: number; ay: number; x?: number; y: number } | null>(null)
-  const committed = useRef({ width, height })
+  // Zooming keeps one point of the document fixed: the pointer for a pinch, the top centre
+  // otherwise. The point is stored as a page and a fraction of that page.
+  type Anchor = { ax: number; ay: number; page: number; fy: number; fx: number }
+  const anchor = useRef<Anchor | null>(null)
+  const committed = useRef({ width, size, starts })
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
-  function capture(clientX?: number, clientY?: number) {
+  // ax, ay are relative to the scroll viewport. Uses the geometry currently on screen.
+  function locate(ax: number, ay: number): (Anchor & { x: number; y: number }) | null {
     const el = container.current
     const s = sheet.current
-    if (!el || !s || !committed.current.width) return null
+    const { width: w, size: sizeOf, starts: at } = committed.current
+    if (!el || !s || !w || at.length < 2) return null
+    const x = el.scrollLeft + ax - s.offsetLeft
+    const y = el.scrollTop + ay - s.offsetTop
+    let page = 0
+    while (page < at.length - 2 && y >= at[page + 1]) page++
+    return { ax, ay, page, fy: (y - at[page]) / (sizeOf(page) - gap), fx: x / w, x, y }
+  }
+  function capture(clientX?: number, clientY?: number) {
+    const el = container.current
+    if (!el) return null
     const box = el.getBoundingClientRect()
-    const rect = s.getBoundingClientRect()
-    const ax = clientX === undefined ? box.width / 2 : clientX - box.left
-    const ay = clientY === undefined ? 0 : clientY - box.top
-    const ox = box.left + ax - rect.left
-    const oy = box.top + ay - rect.top
-    anchor.current = { ax, ay, x: ox / committed.current.width, y: oy / committed.current.height }
-    return { ox, oy }
+    const found = locate(
+      clientX === undefined ? el.clientWidth / 2 : clientX - box.left,
+      clientY === undefined ? 0 : clientY - box.top,
+    )
+    anchor.current = found
+    return found
   }
   const captureRef = useRef(capture)
   captureRef.current = capture
@@ -312,25 +367,20 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
   }
   useLayoutEffect(() => {
     const prev = committed.current
-    committed.current = { width, height }
     const el = container.current
     const s = sheet.current
     if (s) s.style.transform = ''
-    if (prev.width === width && prev.height === height) return
-    pages.measure()
-    const a = anchor.current
+    if (prev.size === size) return
+    // Without a pinch or button anchor (a resize, or page sizes arriving), keep the top edge.
+    const explicit = anchor.current
+    const target = explicit ?? locate(0, 0)
     anchor.current = null
-    if (!el || !s || !prev.width) return
-    const target = a ?? { ax: 0, ay: 0, y: (el.scrollTop - s.offsetTop) / prev.height }
-    // Give the new size room to scroll before the virtualizer re-renders.
-    s.style.height = `${count * height}px`
-    const box = el.getBoundingClientRect()
-    const rect = s.getBoundingClientRect()
-    el.scrollTop += rect.top + target.y * height - (box.top + target.ay)
-    if (target.x !== undefined)
-      el.scrollLeft += rect.left + target.x * width - (box.left + target.ax)
-  }, [width, height, count, pages])
-
+    committed.current = { width, size, starts }
+    if (!el || !s || !target || target.page >= count || !prev.width) return
+    const y = starts[target.page] + target.fy * (size(target.page) - gap)
+    el.scrollTop = s.offsetTop + y - target.ay
+    if (explicit) el.scrollLeft = s.offsetLeft + target.fx * width - target.ax
+  }, [size, width, starts, count])
   // Trackpad pinches arrive as ctrl+wheel (Chrome, Firefox) or gesture events (Safari).
   // Scale the rendered pages while the fingers move, then re-render once they settle.
   useEffect(() => {
@@ -341,7 +391,7 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
       if (gesture) return gesture
       const origin = captureRef.current(x, y)
       if (sheet.current && origin)
-        sheet.current.style.transformOrigin = `${origin.ox}px ${origin.oy}px`
+        sheet.current.style.transformOrigin = `${origin.x}px ${origin.y}px`
       gesture = { base: zoomRef.current, scale: 1 }
       return gesture
     }
@@ -439,6 +489,7 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
       <div className="stage">
         <div ref={container} className="scroll">
           <Document
+            suspense={false}
             file={blob}
             loading=""
             externalLinkTarget="_blank"
@@ -448,6 +499,7 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
               const viewport = page.getViewport({ scale: 1 })
               setRatio(viewport.height / viewport.width)
               setDoc(loaded)
+              void pageRatios(loaded).then(setRatios)
               setOutline(await resolveOutline(loaded))
             }}
           >
@@ -455,29 +507,29 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
               <div
                 ref={sheet}
                 className="sheet"
-                style={{ height: pages.getTotalSize(), width, position: 'relative' }}
+                style={{ height: starts[count], width, position: 'relative' }}
               >
                 {pages.getVirtualItems().map((item) => (
                   <div
                     key={item.key}
-                    ref={pages.measureElement}
                     data-index={item.index}
                     style={{
                       position: 'absolute',
                       top: 0,
                       transform: `translateY(${item.start}px)`,
-                      paddingBottom: gap,
+                      height: item.size,
                       width,
                     }}
                   >
                     <Page
+                      suspense={false}
                       width={width}
                       pageNumber={item.index + 1}
                       devicePixelRatio={Math.min(
                         Math.max(1.5, window.devicePixelRatio),
                         4096 / width,
                       )}
-                      loading={<div style={{ height: height - gap }} />}
+                      loading={<div style={{ height: item.size - gap }} />}
                     />
                   </div>
                 ))}
@@ -485,69 +537,89 @@ export default function Pdf({ blob, storageKey }: { blob: Blob; storageKey: stri
             )}
           </Document>
         </div>
-        {count > 0 && (
-          <div className="tools">
-            <button
-              type="button"
-              title="Table of contents"
-              aria-pressed={contentsOpen}
-              onClick={() => toggleContents(!contentsOpen)}
-            >
-              <ListBulletsIcon size={18} />
-            </button>
-            <i />
-            <button
-              type="button"
-              title="Previous page"
-              disabled={current === 1}
-              onClick={() => jump(current - 1)}
-            >
-              <CaretUpIcon size={16} />
-            </button>
-            <input
-              aria-label="Page"
-              inputMode="numeric"
-              value={input ?? current}
-              onFocus={(e) => e.target.select()}
-              onChange={(e) => setInput(e.target.value)}
-              onBlur={() => {
-                if (input && Number.isInteger(+input)) jump(+input)
-                setInput(undefined)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur()
-              }}
-            />
-            <span>/ {count}</span>
-            <button
-              type="button"
-              title="Next page"
-              disabled={current === count}
-              onClick={() => jump(current + 1)}
-            >
-              <CaretDownIcon size={16} />
-            </button>
-            <i />
-            <button
-              type="button"
-              title="Zoom out"
-              disabled={zoom <= min}
-              onClick={() => zoomTo(down)}
-            >
-              <MinusIcon size={16} />
-            </button>
-            <button type="button" className="zoom" title="Reset zoom" onClick={() => zoomTo(100)}>
-              {Math.round(zoom)}%
-            </button>
-            <button type="button" title="Zoom in" disabled={zoom >= max} onClick={() => zoomTo(up)}>
-              <PlusIcon size={16} />
-            </button>
-            <i />
-            <button type="button" title="Fit to width" onClick={() => zoomTo(fit)}>
-              <ArrowsHorizontalIcon size={18} />
-            </button>
-          </div>
-        )}
+        {count > 0 &&
+          slot &&
+          createPortal(
+            <div className="tools">
+              <button
+                type="button"
+                title="Table of contents"
+                aria-pressed={contentsOpen}
+                onClick={() => toggleContents(!contentsOpen)}
+              >
+                <ListBulletsIcon size={18} />
+              </button>
+              <i />
+              <button
+                type="button"
+                title="Previous page"
+                disabled={current === 1}
+                onClick={() => jump(current - 1)}
+              >
+                <CaretUpIcon size={16} />
+              </button>
+              <input
+                aria-label="Page"
+                inputMode="numeric"
+                value={input ?? current}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => setInput(e.target.value)}
+                onBlur={() => {
+                  if (input && Number.isInteger(+input)) jump(+input)
+                  setInput(undefined)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                }}
+              />
+              <span>/ {count}</span>
+              <button
+                type="button"
+                title="Next page"
+                disabled={current === count}
+                onClick={() => jump(current + 1)}
+              >
+                <CaretDownIcon size={16} />
+              </button>
+              <i className="zoomPart" />
+              <button
+                type="button"
+                className="zoomPart"
+                title="Zoom out"
+                disabled={zoom <= min}
+                onClick={() => zoomTo(down)}
+              >
+                <MinusIcon size={16} />
+              </button>
+              <button
+                type="button"
+                className="zoom zoomPart"
+                title="Reset zoom"
+                onClick={() => zoomTo(100)}
+              >
+                {Math.round(zoom)}%
+              </button>
+              <button
+                type="button"
+                className="zoomPart"
+                title="Zoom in"
+                disabled={zoom >= max}
+                onClick={() => zoomTo(up)}
+              >
+                <PlusIcon size={16} />
+              </button>
+              <i className="zoomPart" />
+              <button
+                type="button"
+                className="zoomPart"
+                title="Fit to width"
+                onClick={() => zoomTo(fit)}
+              >
+                <ArrowsHorizontalIcon size={18} />
+              </button>
+            </div>,
+            slot,
+          )}
       </div>
     </div>
   )

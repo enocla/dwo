@@ -15,9 +15,17 @@ import {
 } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { type CSSProperties, useEffect, useMemo, useState } from 'react'
-import { type Announcement, announcements, type Course, download, type Entry, label } from './data'
+import {
+  type Announcement,
+  announcements,
+  type Course,
+  download,
+  type Entry,
+  label,
+  warm,
+} from './data'
 import { cleanHtml } from './html'
-import { Bar, Failure, FileIcon, when } from './ui'
+import { Bar, type Chrome, Failure, FileIcon, To, when } from './ui'
 
 const learn = 'https://learn.uwaterloo.ca'
 const tools = [
@@ -123,15 +131,13 @@ function Story({ item, index }: { item: Announcement; index: number }) {
 export default function Home({
   course,
   entries,
-  hidden,
-  show,
-  choose,
+  chrome,
+  after,
 }: {
   course: Course
   entries: Entry[]
-  hidden: boolean
-  show: () => void
-  choose: (entry: Entry) => void
+  chrome: Chrome
+  after: () => void
 }) {
   const news = useQuery(announcements(course.id))
   const [all, setAll] = useState(false)
@@ -158,8 +164,7 @@ export default function Home({
   return (
     <section className="viewer">
       <Bar
-        hidden={hidden}
-        show={show}
+        chrome={chrome}
         actions={
           <a
             className="icon"
@@ -260,7 +265,11 @@ export default function Home({
                 <ul className="links">
                   {recent.map((entry) => (
                     <li key={entry.topic.id}>
-                      <button type="button" onClick={() => choose(entry)}>
+                      <To
+                        search={{ course: course.id, file: entry.topic.id }}
+                        after={after}
+                        onPointerEnter={() => warm(entry.topic)}
+                      >
                         <FileIcon topic={entry.topic} />
                         <span>
                           {entry.topic.title}
@@ -268,7 +277,7 @@ export default function Home({
                             {entry.path.at(-1)?.title} · {when(entry.topic.updatedAt)}
                           </small>
                         </span>
-                      </button>
+                      </To>
                     </li>
                   ))}
                 </ul>

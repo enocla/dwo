@@ -1,15 +1,9 @@
-import {
-  ArrowSquareOutIcon,
-  CaretRightIcon,
-  CornersInIcon,
-  CornersOutIcon,
-  DownloadSimpleIcon,
-} from '@phosphor-icons/react'
+import { ArrowSquareOutIcon, CaretRightIcon, DownloadSimpleIcon } from '@phosphor-icons/react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { loadPdf, pdf, resource, type Entry, type Folder, type Topic } from './data'
 import { cleanHtml } from './html'
-import { Bar, Failure, Loading } from './ui'
+import { Bar, type Chrome, Failure, Loading, ToolSlot } from './ui'
 
 const Pdf = lazy(loadPdf)
 const loading = <Loading label="Loading document…" />
@@ -25,7 +19,7 @@ function useUrl(blob?: Blob) {
 }
 // Course pages are authored for a white page, so they stay light in dark mode, like PDFs.
 const pageStyle =
-  '<style>body{font:16px/1.65 "Inter Variable",system-ui,sans-serif;color:#0b2833;background:#fff;padding:3% 6%;overflow-wrap:anywhere}h1,h2,h3{font-family:"Newsreader Variable",Georgia,serif;font-weight:500}table{border-collapse:collapse}th,td{border:1px solid #d7dbdd;padding:8px}img{max-width:100%;height:auto}a{color:#016a71}</style>'
+  '<style>body{font:16px/1.65 "Inter Variable",system-ui,sans-serif;color:#0b2833;background:#fff;padding:3% 6%;overflow-wrap:anywhere}h1,h2,h3{font-weight:600;letter-spacing:-0.01em}table{border-collapse:collapse}th,td{border:1px solid #d7dbdd;padding:8px}img{max-width:100%;height:auto}a{color:#016a71}</style>'
 function Html({ blob, topic }: { blob: Blob; topic: Topic }) {
   const [html, setHtml] = useState('')
   useEffect(() => {
@@ -88,13 +82,11 @@ function File({ topic, blob, url }: { topic: Topic; blob: Blob; url: string }) {
 export default function Viewer({
   entry,
   tree,
-  hidden,
-  show,
+  chrome,
 }: {
   entry?: Entry
   tree: UseQueryResult<{ modules: Folder[] }>
-  hidden: boolean
-  show: () => void
+  chrome: Chrome
 }) {
   const topic = entry?.topic
   const file = useQuery({
@@ -102,20 +94,14 @@ export default function Viewer({
     enabled: Boolean(topic?.fileUrl && !topic.locked),
   })
   const url = useUrl(file.data)
-  const panel = useRef<HTMLElement>(null)
-  const [full, setFull] = useState(false)
-  useEffect(() => {
-    const change = () => setFull(!!document.fullscreenElement)
-    document.addEventListener('fullscreenchange', change)
-    return () => document.removeEventListener('fullscreenchange', change)
-  }, [])
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   const external =
     topic?.url?.startsWith('https://') && !topic.fileUrl ? topic.url : topic?.learnUrl
   return (
-    <section ref={panel} className="viewer">
+    <section className="viewer">
       <Bar
-        hidden={hidden}
-        show={show}
+        chrome={chrome}
+        tools={<div className="slot" ref={setSlot} />}
         actions={
           <>
             {topic && url && file.data && (
@@ -139,18 +125,6 @@ export default function Viewer({
                 <ArrowSquareOutIcon size={18} />
               </a>
             )}
-            {document.fullscreenEnabled && (
-              <button
-                type="button"
-                className="icon"
-                title={full ? 'Exit fullscreen' : 'Fullscreen'}
-                onClick={() =>
-                  full ? document.exitFullscreen() : panel.current?.requestFullscreen()
-                }
-              >
-                {full ? <CornersInIcon size={18} /> : <CornersOutIcon size={18} />}
-              </button>
-            )}
           </>
         }
       >
@@ -171,7 +145,7 @@ export default function Viewer({
           <div className="center muted">No files available</div>
         ) : !topic.fileUrl || topic.locked ? (
           <div className="center">
-            <h3 className="serif">{topic.title}</h3>
+            <h3>{topic.title}</h3>
             <a className="btn primary" href={external} target="_blank" rel="noreferrer">
               Open resource
               <ArrowSquareOutIcon size={16} />
@@ -180,7 +154,9 @@ export default function Viewer({
         ) : file.error ? (
           <Failure error={file.error} retry={file.refetch} />
         ) : file.data ? (
-          <File topic={topic} blob={file.data} url={url} />
+          <ToolSlot.Provider value={slot}>
+            <File topic={topic} blob={file.data} url={url} />
+          </ToolSlot.Provider>
         ) : (
           loading
         )}

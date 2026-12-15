@@ -32,19 +32,18 @@ import {
   warm,
   type Course,
   type Entry,
+  type Selection,
+  target,
   type Folder,
   type Theme,
-  type Topic,
 } from './data'
 import Home from './Home'
-import { Failure, FileIcon, Loading } from './ui'
+import { type Chrome, Failure, FileIcon, Loading, To } from './ui'
 import Viewer from './Viewer'
 import '@fontsource-variable/inter/opsz.css'
-import '@fontsource-variable/newsreader/opsz.css'
 import './style.css'
 
 applyTheme()
-type Selection = { course?: number; file?: number; home?: true }
 const root = createRootRoute({
   validateSearch: (params): Selection => ({
     course: Number(params.course) || undefined,
@@ -59,8 +58,8 @@ declare module '@tanstack/react-router' {
     router: typeof router
   }
 }
-function openCourse(course: number, file?: number, home?: true) {
-  void router.navigate({ to: '/', search: { course, file, home } })
+function go(search: Selection, replace = false) {
+  void router.navigate({ to: '/', search, replace })
 }
 const narrow = () => matchMedia('(max-width: 760px)').matches
 function SignIn() {
@@ -125,13 +124,15 @@ function Tree({
   expanded,
   toggle,
   selected,
-  choose,
+  course,
+  after,
 }: {
   folders: Folder[]
   expanded: number[]
   toggle: (id: number) => void
   selected?: number
-  choose: (t: Topic) => void
+  course: number
+  after: () => void
 }) {
   return (
     <ul>
@@ -155,18 +156,18 @@ function Tree({
                 <ul>
                   {folder.topics.map((t) => (
                     <li key={t.id}>
-                      <button
-                        type="button"
+                      <To
+                        search={{ course, file: t.id }}
+                        after={after}
                         className="row leaf"
                         title={t.title}
                         aria-current={selected === t.id ? 'page' : undefined}
                         onPointerEnter={() => warm(t)}
                         onFocus={() => warm(t)}
-                        onClick={() => choose(t)}
                       >
                         <FileIcon topic={t} />
                         <span>{t.title}</span>
-                      </button>
+                      </To>
                     </li>
                   ))}
                 </ul>
@@ -175,7 +176,8 @@ function Tree({
                   expanded={expanded}
                   toggle={toggle}
                   selected={selected}
-                  choose={choose}
+                  course={course}
+                  after={after}
                 />
               </div>
             )}
@@ -215,6 +217,7 @@ function Dialog({
     </dialog>
   )
 }
+const link = (entry: Entry): Selection => ({ course: entry.course.id, file: entry.topic.id })
 function SearchDialog({
   entries,
   choose,
@@ -261,7 +264,11 @@ function SearchDialog({
             setIndex(0)
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && active) choose(active)
+            if (e.key === 'Enter' && active) {
+              if (e.metaKey || e.ctrlKey)
+                window.open(router.buildLocation({ to: '/', search: link(active) }).href, '_blank')
+              else choose(active)
+            }
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
               setIndex(
@@ -273,13 +280,13 @@ function SearchDialog({
       </div>
       <div className="matches">
         {results.slice(0, 200).map(({ topic, course, path }, i) => (
-          <button
-            type="button"
+          <To
             key={`${course.id}-${topic.id}`}
+            search={link(results[i])}
+            after={close}
             id={`match-${i}`}
             className={i === index ? 'highlight' : ''}
             onPointerEnter={() => warm(topic)}
-            onClick={() => choose(results[i])}
           >
             <FileIcon topic={topic} />
             <span>
@@ -288,7 +295,7 @@ function SearchDialog({
                 {label(course)} / {path.map((f) => f.title).join(' / ')}
               </small>
             </span>
-          </button>
+          </To>
         ))}
         {!results.length && (
           <p className="muted">{pending ? 'Loading files…' : 'No matching files'}</p>
@@ -344,7 +351,7 @@ function Settings({
                 onChange={(e) => {
                   const next = e.target.checked ? [...tabs, c.id] : tabs.filter((id) => id !== c.id)
                   if (!e.target.checked && current === c)
-                    openCourse(next.find((id) => available.some((a) => a.id === id)) as number)
+                    go(target(next.find((id) => available.some((a) => a.id === id)) as number))
                   save('tabs', next)
                   setTabs(next)
                 }}
@@ -397,6 +404,7 @@ function Workspace({ available }: { available: Course[] }) {
   )
   const [modal, setModal] = useState<'tabs' | 'search' | null>(null)
   const [hidden, setHidden] = useState(narrow)
+  const [focus, setFocus] = useState(false)
   const shown = available.filter((c) => tabs.includes(c.id))
   const current =
     available.find((c) => c.id === params.course) ??
@@ -406,7 +414,7 @@ function Workspace({ available }: { available: Course[] }) {
     available[0]
   const queries = useMemo(() => available.map((c) => content(c.id)), [available])
   const trees = useQueries({ queries })
-  const activeTab = useRef<HTMLButtonElement>(null)
+  const activeTab = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     if (current) activeTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [current])
@@ -420,6 +428,11 @@ function Workspace({ available }: { available: Course[] }) {
   const id = params.home ? 0 : (params.file ?? stored(`selected-${current?.id}`, 0))
   const selected = id ? entries.find((e) => e.topic.id === id) : undefined
   const home = !selected && (!id || !!modules)
+  // Every view has a full URL, so back, forward and new tabs show exactly the same thing.
+  useEffect(() => {
+    if (current && (params.course !== current.id || (!params.file && !params.home)))
+      go(target(current.id), true)
+  }, [current, params])
   const [open, setOpen] = useState<number[]>([])
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -427,6 +440,12 @@ function Workspace({ available }: { available: Course[] }) {
         e.preventDefault()
         setModal((m) => (m === 'search' ? null : 'search'))
       }
+      if (
+        e.key === 'Escape' &&
+        !document.querySelector('dialog[open]') &&
+        !(e.target instanceof HTMLInputElement)
+      )
+        setFocus(false)
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
@@ -453,56 +472,66 @@ function Workspace({ available }: { available: Course[] }) {
     return () => clearTimeout(timer)
   }, [selected, entries])
   if (!current) return <div className="center muted">No current courses</div>
-  function choose(entry: Entry) {
+  function after() {
     setModal(null)
     if (narrow()) setHidden(true)
-    openCourse(entry.course.id, entry.topic.id)
+  }
+  function choose(entry: Entry) {
+    after()
+    go(link(entry))
+  }
+  const chrome: Chrome = {
+    hidden,
+    show: () => setHidden(false),
+    focus,
+    toggleFocus: () => setFocus(!focus),
   }
   const visible = tabs.includes(current.id) ? shown : [...shown, current]
   return (
     <>
-      <header className="top">
-        <nav aria-label="Courses">
-          {visible.map((c) => (
-            <button
-              type="button"
-              key={c.id}
-              ref={c === current ? activeTab : undefined}
-              aria-current={c === current ? 'page' : undefined}
-              onPointerEnter={() => {
-                const data = client.getQueryData(content(c.id).queryKey)
-                const last = stored(`selected-${c.id}`, 0)
-                if (data && last)
-                  warm(flatten(c, data.modules).find((f) => f.topic.id === last)?.topic)
-              }}
-              onClick={() => openCourse(c.id)}
-            >
-              {label(c)}
-            </button>
-          ))}
-        </nav>
-        <button
-          type="button"
-          title="Customize courses"
-          aria-label="Customize courses"
-          className="icon round"
-          onClick={() => setModal('tabs')}
-        >
-          <PlusIcon size={16} />
-        </button>
-        <button
-          type="button"
-          className="search"
-          aria-label="Search all courses"
-          onClick={() => setModal('search')}
-        >
-          <MagnifyingGlassIcon size={16} />
-          <span>Search</span>
-          <kbd>⌘K</kbd>
-        </button>
-      </header>
-      <main className="workspace">
-        {!hidden && (
+      {!focus && (
+        <header className="top">
+          <nav aria-label="Courses">
+            {visible.map((c) => (
+              <To
+                key={c.id}
+                search={target(c.id)}
+                ref={c === current ? activeTab : undefined}
+                aria-current={c === current ? 'page' : undefined}
+                onPointerEnter={() => {
+                  const data = client.getQueryData(content(c.id).queryKey)
+                  const last = stored(`selected-${c.id}`, 0)
+                  if (data && last)
+                    warm(flatten(c, data.modules).find((f) => f.topic.id === last)?.topic)
+                }}
+              >
+                {label(c)}
+              </To>
+            ))}
+          </nav>
+          <button
+            type="button"
+            title="Customize courses"
+            aria-label="Customize courses"
+            className="icon round"
+            onClick={() => setModal('tabs')}
+          >
+            <PlusIcon size={16} />
+          </button>
+          <button
+            type="button"
+            className="search"
+            aria-label="Search all courses"
+            onClick={() => setModal('search')}
+          >
+            <MagnifyingGlassIcon size={16} />
+            <span>Search</span>
+            <kbd>⌘K</kbd>
+          </button>
+        </header>
+      )}
+      <main className={focus ? 'workspace focus' : 'workspace'}>
+        {!hidden && !focus && (
           <>
             <button
               aria-label="Dismiss sidebar"
@@ -532,18 +561,15 @@ function Workspace({ available }: { available: Course[] }) {
                   </button>
                 </div>
               </div>
-              <button
-                type="button"
+              <To
+                search={{ course: current.id, home: true }}
+                after={after}
                 className="row homeLink"
                 aria-current={home ? 'page' : undefined}
-                onClick={() => {
-                  if (narrow()) setHidden(true)
-                  openCourse(current.id, undefined, true)
-                }}
               >
                 <HouseIcon size={17} />
                 <span>Course home</span>
-              </button>
+              </To>
               <div className="tree">
                 <Tree
                   folders={modules ?? []}
@@ -554,23 +580,17 @@ function Workspace({ available }: { available: Course[] }) {
                     )
                   }
                   selected={selected?.topic.id}
-                  choose={(topic) => choose(entries.find((e) => e.topic === topic) as Entry)}
+                  course={current.id}
+                  after={after}
                 />
               </div>
             </aside>
           </>
         )}
         {home ? (
-          <Home
-            key={current.id}
-            course={current}
-            entries={entries}
-            hidden={hidden}
-            show={() => setHidden(false)}
-            choose={choose}
-          />
+          <Home key={current.id} course={current} entries={entries} chrome={chrome} after={after} />
         ) : (
-          <Viewer entry={selected} tree={tree} hidden={hidden} show={() => setHidden(false)} />
+          <Viewer entry={selected} tree={tree} chrome={chrome} />
         )}
       </main>
       {modal === 'search' && (
