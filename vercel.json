@@ -2,7 +2,10 @@
   "functions": {
     "api/*.js": {
       "includeFiles": "{worker/**,lib/browser.js,lib/interaction.js}",
-      "maxDuration": 120
+      "maxDuration": 300
     }
-  }
+  },
+  "rewrites": [
+    { "source": "/api/v1/(.*)", "destination": "/api/v1?__path=$1" }
+  ]
 }
