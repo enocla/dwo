@@ -1,3 +1,4 @@
+import { handleBrowserSession, browserRead } from '../lib/browser-auth.js'
 import { authorize } from '../lib/auth.js'
 import { match } from '../lib/learn/routes.js'
 import { LearnError } from '../lib/learn/client.js'
@@ -14,7 +15,6 @@ const failure = (code, message, extra) => ({ error: { code, message, ...extra } 
 
 export function createHandler(make = () => services()) {
   return async function v1(req, res) {
-    if (!authorize(req, res, ['GET', 'POST', 'DELETE'])) return
     const url = new URL(req.url, 'http://localhost')
     // vercel.json rewrites /api/v1/* to this function and passes the rest as __path.
     let path = url.pathname.startsWith('/api/v1/') ? url.pathname.slice('/api/v1'.length) : ''
@@ -27,6 +27,8 @@ export function createHandler(make = () => services()) {
     // Valence routes can require a trailing slash, so /raw paths keep theirs.
     if (path.length > 1 && !path.startsWith('/raw/')) path = path.replace(/\/$/, '')
 
+    if (handleBrowserSession(req, res, path)) return
+    if (!browserRead(req, path, url.searchParams) && !authorize(req, res, ['GET', 'POST', 'DELETE'])) return
     const found = match(req.method, path)
     if (!found) return send(res, 404, failure('not_found', 'Unknown API route.'))
     if (found.allow) {

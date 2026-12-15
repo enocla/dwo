@@ -6,7 +6,7 @@ The production API at https://dwo-sand.vercel.app reads rendered Waterloo LEARN 
 
 Use Node 24 and pnpm 12.9.0. Run `pnpm install --frozen-lockfile` and `pnpm dev` for loopback access. For other devices run `pnpm dev --host` and open the printed Tailscale or Wi-Fi URL. The Tailscale machine name and MagicDNS name also work when the local Tailscale CLI is available.
 
-The dev server reads `agent.env.local` and supplies the API key server-side for course trees and files. Keyless access works over loopback, from the tailnet on `tailscale0`, and from the directly connected Wi-Fi subnet on `wlo1`. Anyone on those networks who can reach the dev server can read your course files. Only use `--host` on trusted networks. Wi-Fi uses plain HTTP. The Vercel build still asks for DWO_API_KEY and keeps it in session storage.
+The dev server reads `agent.env.local` and supplies the API key server-side for course trees and files. Keyless access works over loopback, from the tailnet on `tailscale0`, and from the directly connected Wi-Fi subnet on `wlo1`. Anyone on those networks who can reach the dev server can read your course files. Only use `--host` on trusted networks. Wi-Fi uses plain HTTP. On Vercel, enter DWO_API_KEY once per browser profile. The server issues a Secure, HttpOnly cookie for workspace reads and renews its 400-day lifetime when the app opens. Use **+ → Sign out and clear cache** to forget this browser. Clearing site data or rotating DWO_API_KEY also ends access.
 
 The **+** button selects visible course tabs. **Cmd+K** or **Ctrl+K** searches topic titles, filenames, folders and course names across current enrollments. Use the arrow keys and Enter to open a result. Course home opens LEARN.
 

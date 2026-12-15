@@ -31,7 +31,9 @@ import {
   logout,
   pdf,
   save,
-  signedIn,
+  remember,
+  restoreSession,
+  notifyTabs,
   stored,
   warm,
   type Course,
@@ -72,9 +74,8 @@ function SignIn() {
           e.preventDefault()
           const key = String(new FormData(e.currentTarget).get('key')).trim()
           try {
-            const res = await fetch('/api/v1/session', { headers: { 'X-API-Key': key } })
-            if (!res.ok) throw Error()
-            sessionStorage.setItem('dwo-key', key)
+            if (!(await remember(key))) throw Error()
+            notifyTabs()
             location.reload()
           } catch {
             setMessage('Could not connect. Check your key and try again.')
@@ -98,8 +99,16 @@ function SignIn() {
   )
 }
 function App() {
-  const list = useQuery({ ...courses(), enabled: signedIn })
-  if (!signedIn) return <SignIn />
+  const session = useQuery({ queryKey: ['browser'], queryFn: restoreSession, staleTime: 86400000 })
+  const list = useQuery({ ...courses(), enabled: session.data === true })
+  if (session.isPending)
+    return (
+      <div className="center">
+        <InlineLoading description="Opening workspace…" />
+      </div>
+    )
+  if (session.error) return <Failure error={session.error} retry={session.refetch} />
+  if (!session.data) return <SignIn />
   if (!list.data)
     return list.error ? (
       <Failure error={list.error} retry={list.refetch} />

@@ -370,3 +370,36 @@ test('the Vercel rewrite parameters are not forwarded to LEARN', async () => {
   await handler({ method: 'GET', url: '/api/v1/raw/d2l/api/lp/1.64/enrollments/myenrollments/', headers: { 'x-api-key': key } }, response())
   assert.equal(requested[1], '/d2l/api/lp/1.64/enrollments/myenrollments/')
 })
+
+test('browser access persists, renews, and stays scoped to workspace reads', async () => {
+  process.env.DWO_API_KEY = key
+  const handler = createHandler(() => ({ learn: { json: async () => ({ Modules: [] }) } }))
+  async function send(method, headers, path = 'browser') {
+    const res = response()
+    await handler({ method, url: '/api/v1?__path=' + path, headers: { 'x-dwo-client': 'workspace', ...headers } }, res)
+    return res
+  }
+  assert.equal((await send('POST', { 'x-api-key': 'invalid' })).statusCode, 401)
+  assert.equal((await send('GET', {})).statusCode, 401)
+  const login = await send('POST', { 'x-api-key': key })
+  assert.equal(login.statusCode, 204)
+  const issued = login.headers['set-cookie']
+  assert.match(issued, /Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=34560000/)
+  assert.ok(!issued.includes(key))
+  const cookie = issued.split(';')[0]
+  const renewal = await send('GET', { cookie })
+  assert.equal(renewal.statusCode, 204)
+  assert.notEqual(renewal.headers['set-cookie'], issued)
+  assert.equal((await send('GET', { cookie }, 'courses/123/content')).statusCode, 200)
+  assert.equal((await send('GET', { cookie }, 'me')).statusCode, 401)
+  assert.equal((await send('DELETE', { cookie }, 'session')).statusCode, 401)
+  assert.equal((await send('GET', { cookie: cookie + '0' })).statusCode, 401)
+  assert.equal((await send('GET', { cookie, 'x-dwo-client': '' })).statusCode, 401)
+  assert.match((await send('DELETE', { cookie })).headers['set-cookie'], /Max-Age=0/)
+  process.env.DWO_API_KEY = 'x'.repeat(64)
+  try {
+    assert.equal((await send('GET', { cookie })).statusCode, 401)
+  } finally {
+    process.env.DWO_API_KEY = key
+  }
+})

@@ -43,27 +43,70 @@ export const client = new QueryClient({
   defaultOptions: { queries: { gcTime: 30 * 60_000, retry: false, staleTime: 5 * 60_000 } },
 })
 export const local = import.meta.env.LOCAL_API
-const key = sessionStorage.getItem('dwo-key')
-export const signedIn = local || Boolean(key)
+const headers = { 'X-DWO-Client': 'workspace' }
+async function browserSession(method: 'GET' | 'POST' | 'DELETE', key?: string) {
+  return fetch('/api/v1/browser', {
+    method,
+    headers: key ? { ...headers, 'X-API-Key': key } : headers,
+    redirect: 'error',
+    cache: 'no-store',
+  })
+}
+export async function remember(key: string) {
+  if (!key || !(await browserSession('POST', key)).ok) return false
+  return (await browserSession('GET')).ok
+}
+export async function restoreSession() {
+  if (local) return true
+  const legacyKey = sessionStorage.getItem('dwo-key')
+  const response = await browserSession('GET')
+  if (!response.ok && response.status !== 401) throw Error('Could not check browser sign-in.')
+  const active = response.ok || (!!legacyKey && (await remember(legacyKey)))
+  sessionStorage.removeItem('dwo-key')
+  return active
+}
+if (!local)
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'dwo:auth-change') {
+      sessionStorage.removeItem('dwo-key')
+      location.reload()
+    }
+  })
+export function notifyTabs() {
+  try {
+    localStorage.setItem('dwo:auth-change', String(Date.now()))
+  } catch {
+    /* Other tabs will recheck on reload. */
+  }
+}
 const files = createStore('dwo-files', 'blobs')
 const day = 86400000
 let clearing = false
 export async function logout() {
+  if (!local) {
+    const response = await browserSession('DELETE').catch(() => null)
+    if (!response?.ok) {
+      window.alert('Could not sign out. Check your connection and try again.')
+      return
+    }
+  }
   clearing = true
   sessionStorage.removeItem('dwo-key')
-  for (const k of Object.keys(localStorage)) if (k.startsWith('dwo:')) localStorage.removeItem(k)
+  for (const k of Object.keys(localStorage))
+    if (k.startsWith('dwo:') && k !== 'dwo:auth-change') localStorage.removeItem(k)
   client.clear()
   await clear(files).catch(() => {})
+  if (!local) notifyTabs()
   location.replace('/')
 }
 async function request(path: string) {
   if (!path.startsWith('/api/v1/')) throw Error('Invalid file path')
   const res = await fetch(path, {
-    headers: local ? { 'X-DWO-Client': 'workspace' } : { 'X-API-Key': key ?? '' },
+    headers,
     redirect: 'error',
   })
   if (!res.ok) {
-    if (res.status === 401 && !local) sessionStorage.removeItem('dwo-key')
+    if (res.status === 401 && !local) client.setQueryData(['browser'], false)
     const data = await res.json().catch(() => null)
     throw Error(
       res.status === 401
