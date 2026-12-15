@@ -59,16 +59,28 @@ async function browserSession(method: 'GET' | 'POST' | 'DELETE', key?: string) {
     cache: 'no-store',
   })
 }
-export async function remember(key: string) {
-  if (!key || !(await browserSession('POST', key)).ok) return false
-  return (await browserSession('GET')).ok
+// Copying a key through notes, chats or email can add spaces, line breaks, zero-width
+// characters or quotes. None of these can be part of a key.
+export const cleanKey = (key: string) =>
+  key
+    .replace(/[\s\u00ad\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g, '')
+    .replace(/^["'`]+|["'`]+$/g, '')
+export type SignInResult = 'signed-in' | 'rejected' | 'unsaved' | 'unavailable'
+// Network failures throw, so the form can tell them apart from these answers.
+export async function remember(key: string): Promise<SignInResult> {
+  if (!key) return 'rejected'
+  const response = await browserSession('POST', key)
+  if (response.status === 401) return 'rejected'
+  if (!response.ok) return 'unavailable'
+  return (await browserSession('GET')).ok ? 'signed-in' : 'unsaved'
 }
 export async function restoreSession() {
   if (local) return true
   const legacyKey = sessionStorage.getItem('dwo-key')
   const response = await browserSession('GET')
   if (!response.ok && response.status !== 401) throw Error('Could not check browser sign-in.')
-  const active = response.ok || (!!legacyKey && (await remember(legacyKey)))
+  const active =
+    response.ok || (!!legacyKey && (await remember(cleanKey(legacyKey))) === 'signed-in')
   sessionStorage.removeItem('dwo-key')
   return active
 }

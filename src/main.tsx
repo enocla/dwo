@@ -15,6 +15,7 @@ import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   applyTheme,
+  cleanKey,
   client,
   content,
   courses,
@@ -33,6 +34,7 @@ import {
   type Course,
   type Entry,
   type Selection,
+  type SignInResult,
   target,
   type Theme,
 } from './data'
@@ -70,14 +72,26 @@ function SignIn() {
         className="card rise"
         onSubmit={async (e) => {
           e.preventDefault()
-          const key = String(new FormData(e.currentTarget).get('key')).trim()
+          const key = cleanKey(String(new FormData(e.currentTarget).get('key')))
+          let result: SignInResult
           try {
-            if (!(await remember(key))) throw Error()
+            result = await remember(key)
+          } catch {
+            setMessage('Could not reach DWO. Check your connection and try again.')
+            return
+          }
+          if (result === 'signed-in') {
             notifyTabs()
             location.reload()
-          } catch {
-            setMessage('Could not connect. Check your key and try again.')
+            return
           }
+          setMessage(
+            result === 'rejected'
+              ? `Key not accepted. Paste the whole key again${key ? ` (this one is ${key.length} characters)` : ''}.`
+              : result === 'unsaved'
+                ? 'Your key was accepted, but this browser did not keep the sign-in cookie. Allow cookies for this site and try again.'
+                : 'DWO could not sign you in right now. Try again in a moment.',
+          )
         }}
       >
         <h1>DWO</h1>
@@ -89,6 +103,15 @@ function SignIn() {
             name="key"
             type="password"
             required
+            // A saved password or a correction would change the key, so keep both away.
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            data-form-type="other"
             aria-invalid={!!message}
             aria-describedby={message ? 'key-error' : undefined}
           />
