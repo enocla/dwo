@@ -80,6 +80,17 @@ async function state() {
   }
 }
 
+// The API calls LEARN directly with these two cookies. Only hand them over after the
+// browser itself reached the signed-in LEARN home, and never any other site's cookies.
+async function sessionCookies() {
+  if (!(await state()).approved) return { error: 'sign_in_required' }
+  const cookies = await context.cookies('https://learn.uwaterloo.ca')
+  return {
+    cookies: cookies.filter(c => ['d2lSessionVal', 'd2lSecureSessionVal'].includes(c.name))
+      .map(({ name, value }) => ({ name, value }))
+  }
+}
+
 async function handle(req) {
   if (req.url === '/status') return state()
   const chunks = []
@@ -90,6 +101,7 @@ async function handle(req) {
     return state()
   }
   if (req.url === '/bridge' && bridge) return bridge.poll(input)
+  if (req.url === '/cookies') return sessionCookies()
   if (req.url !== '/page') return { error: 'unknown_request' }
   const current = await state()
   if (current.source === 'local') return bridge.read(input)

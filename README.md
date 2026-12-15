@@ -57,8 +57,44 @@ On `duo_approval_required`, tell the owner to run `npm run approve`. The `intera
 
 Page responses include URL, title, content, truncation flag and links. The service permits LEARN course, LMS and content paths and Crowdmark student paths.
 
+## LEARN API (`/api/v1`)
+
+A JSON API over LEARN's REST API (Valence). The hosted browser is used only to sign in. It hands the two LEARN session cookies (`d2lSessionVal`, `d2lSecureSessionVal`) to the API, which stores them encrypted (AES-256-GCM, with a key derived from `DWO_API_KEY`) in Upstash Redis and calls LEARN directly. Reads take about 100 ms and do not keep the VM running. The cookies are not tied to an IP. LEARN ends a session after 180 idle minutes.
+
+Sessions are automatic. When no cookie is stored, or LEARN rejects it, the first request signs in. It resumes the sandbox, applies the reconnect policy above, stores the new cookie, stops a VM it started and retries. Concurrent requests share one sign-in through a Redis lock. This takes 20–60 s, longer for a fresh VM. If it does not finish in time the API returns `503 session_refreshing` with `Retry-After`. If Duo needs the owner, it returns `409 approval_required` and stops trying to start the VM for 10 minutes. Run `npm run approve`, then call `POST /api/v1/session/refresh` or any route.
+
+Authenticate as above (`X-API-Key`). Errors are `{"error":{"code","message","retryAfter?"}}`. Lists are `{"items":[...]}`. A course tool that is turned off returns `{"available":false,"items":[]}` instead of an error. HTML fields are sanitized. LEARN-hosted images and files in them point at `/api/v1/files`. Other LEARN links are absolute. Every object has a `learnUrl`. Files stream through unchanged. PDFs and images open inline, `?download=1` forces a download, and HTML or SVG course files are always downloads.
+
+| Route | Returns |
+| --- | --- |
+| `GET /session` · `POST /session/refresh` · `DELETE /session` | Session status, force a new sign-in, forget the stored cookie |
+| `GET /me` | Signed-in user |
+| `GET /courses[?current=true]` | Enrollments with semester, dates and role |
+| `GET /courses/:ou` | Course details, unread counts, progress |
+| `GET /courses/:ou/announcements[/:id]` | Announcements, attachments at `.../:id/attachments/:file` |
+| `GET /courses/:ou/content` | Module and topic tree. File topics have a `fileUrl` |
+| `GET /courses/:ou/content/topics/:id[/file]` | Topic metadata or the file itself |
+| `GET /courses/:ou/content/archive[?module=:id]` | Streamed ZIP of every file in the course or module |
+| `GET /courses/:ou/grades` | Items and categories with scores, weights, comments and the final grade |
+| `GET /courses/:ou/assignments[/:id]` | Dropbox folders. Detail includes your submissions and feedback with file links |
+| `GET /courses/:ou/quizzes` | Quizzes with dates, limits and attempts |
+| `GET /courses/:ou/calendar[?from&to]` | Events (default one week back to 60 days ahead) |
+| `GET /courses/:ou/discussions` · `.../discussions/:forum/topics/:topic/posts` | Forums, topics, posts |
+| `GET /courses/:ou/people[?role=instructor]` | Classlist |
+| `GET /notifications[?category=updates,alerts,messages]` | The navbar alerts (newest few per category, as LEARN renders them) |
+| `GET /announcements[?since&limit]` · `/calendar[?from&to]` · `/upcoming[?days=14]` | Across current courses (`?courses=1,2` to choose) |
+| `GET /files?url=/content/...` | LEARN file proxy for links inside HTML |
+| `GET /raw/d2l/api/(le\|lp)/...` | Read-only passthrough to any Valence GET |
+
+```sh
+npm run --silent agent -- get '/upcoming?days=7'
+npm run api   # local server on 127.0.0.1:8787 that signs in with .dwo/profile
+```
+
+Reading notifications goes through the same call LEARN's bell uses and may mark them as seen. Downloading a topic through the API does not mark it as viewed. The endpoint map from the original investigation is in [docs/learn-api.md](docs/learn-api.md).
+
 ## Project configuration
 
-Run `npm test` and deploy with `bunx vercel deploy --prod`. Production uses Vercel project OIDC, Vercel Sandbox and the secrets `EMAIL`, `PASSWORD` and `DWO_API_KEY`. Use at least 32 random bytes for the agent key. The optional local bridge is disabled by default. It requires explicit `DWO_ENABLE_BRIDGE=1` and an independent `DWO_BRIDGE_KEY`. It cannot grant hosted approval.
+Run `npm test` and deploy with `bunx vercel deploy --prod`. Production uses Vercel project OIDC, Vercel Sandbox and the secrets `EMAIL`, `PASSWORD` and `DWO_API_KEY`. The LEARN API also uses the Upstash Redis store `connexion-redis` (shared with the connexion project, free plan), connected to production. It provides `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Keys are prefixed `dwo:learn:`. `DWO_SESSION_KEY` optionally overrides the derived encryption key. Use at least 32 random bytes for the agent key. The optional local bridge is disabled by default. It requires explicit `DWO_ENABLE_BRIDGE=1` and an independent `DWO_BRIDGE_KEY`. It cannot grant hosted approval.
 
 Sandbox compute, snapshots and API requests count toward project usage. Keep the project, API key and profile private. Anyone with the agent key can read authorized course content and request a sign-in.
