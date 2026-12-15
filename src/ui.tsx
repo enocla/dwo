@@ -77,12 +77,11 @@ export type Chrome = {
   toggleFocus: () => void
 }
 
-// Charmed icon for each kind of file LEARN serves. Office formats have no icon of their own, so
-// documents and slides use the text page and spreadsheets the table.
+// Charmed icon for each kind of file LEARN serves. Course pages (HTML), documents and slides all
+// read as text pages; spreadsheets use the table.
 const kinds: [RegExp, Charm][] = [
   [/\.pdf$/, 'pdf'],
-  [/\.html?$/, 'html'],
-  [/\.(docx?|odt|rtf|txt|pptx?|odp|key|pages)$/, 'text'],
+  [/\.(html?|docx?|odt|rtf|txt|pptx?|odp|key|pages)$/, 'text'],
   [/\.(md|markdown)$/, 'markdown'],
   [/\.(csv|tsv|xlsx?|ods|numbers)$/, 'csv'],
   [/\.svg$/, 'svg'],

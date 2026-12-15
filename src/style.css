@@ -498,6 +498,9 @@ kbd {
   background: var(--hairline-soft);
 }
 .leaf {
+  /* Room for a folder's caret (11px) and its gap, so a file's icon and name line up with
+     those of the folders beside it. */
+  padding-left: 27px;
   color: var(--ink-muted);
 }
 .leaf:hover,
@@ -518,8 +521,12 @@ svg[viewBox="0 0 256 256"] > * {
 .charm {
   flex-shrink: 0;
 }
+/* Drawn a pixel smaller than the 16px file icons to match their weight, but takes the same width
+   so names stay aligned. */
+.row > .linkIcon,
 .linkIcon {
   flex-shrink: 0;
+  margin-inline: 0.5px;
   color: var(--charm-teal);
 }
 
