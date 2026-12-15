@@ -1190,38 +1190,49 @@ dialog footer kbd {
   padding-bottom: 28px;
   border-bottom: 1px solid var(--hairline-soft);
 }
-/* The banner spans the page and dithers out at the bottom, under the course title. */
+/* The banner spans the page as a three-tone dither of the course image in a color picked
+   from it (src/tint.ts, src/halftone.ts), and dithers out at the bottom, under the title. */
 .banner {
-  --cell: 2px;
   --fade: calc(var(--cell) * var(--rows));
   position: relative;
   height: clamp(180px, 18vw, 220px);
   overflow: hidden;
   background: var(--subtle);
+  transition: background-color var(--slow) var(--ease);
   mask:
     linear-gradient(#000 0 0) top / 100% calc(100% - var(--fade) + 1px) no-repeat,
     var(--dither) bottom left / calc(var(--cell) * 8) var(--fade) repeat-x;
 }
-.banner::after {
-  content: "";
+.banner.tinted {
+  --tone-low: light-dark(
+    oklch(0.64 calc(var(--chroma) * 0.9) var(--hue)),
+    oklch(0.22 calc(var(--chroma) * 0.6) var(--hue))
+  );
+  --tone-mid: light-dark(
+    oklch(0.87 calc(var(--chroma) * 0.6) var(--hue)),
+    oklch(0.36 calc(var(--chroma) * 0.8) var(--hue))
+  );
+  --tone-high: light-dark(
+    oklch(0.97 calc(var(--chroma) * 0.25) var(--hue)),
+    oklch(0.52 var(--chroma) var(--hue))
+  );
+  background: var(--tone-mid);
+}
+/* Anchored bottom left, so its cells line up with the fade's. */
+.banner canvas {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(transparent 35%, color-mix(in srgb, var(--canvas) 65%, transparent));
+  left: 0;
+  bottom: 0;
+  image-rendering: pixelated;
+  opacity: 0;
+  transition: opacity var(--slow) var(--ease);
+}
+.banner.ready canvas {
+  opacity: 1;
 }
 .banner + .home {
   position: relative;
   margin-top: -124px;
-}
-.banner img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0;
-  transition: opacity var(--slow) var(--ease);
-}
-.banner.loaded img {
-  opacity: 0.55;
 }
 .eyebrow {
   display: inline-flex;

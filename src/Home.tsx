@@ -14,7 +14,7 @@ import {
   UsersThreeIcon,
 } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { type CSSProperties, useEffect, useMemo, useState } from 'react'
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import {
   type Announcement,
   announcements,
@@ -25,6 +25,8 @@ import {
   label,
 } from './data'
 import { cleanHtml } from './html'
+import { halftone } from './halftone'
+import { tint } from './tint'
 import { Bar, type Chrome, Failure, FileIcon, To, when } from './ui'
 
 const learn = 'https://learn.uwaterloo.ca'
@@ -131,6 +133,7 @@ function Story({ item, index }: { item: Announcement; index: number }) {
 // A top-to-bottom fade as an ordered (Bayer 8×8) dither, one SVG unit per cell. It tiles
 // sideways as the banner's mask, so the image breaks into pixels as it meets the page.
 const rows = 64
+const cell = 2
 const dither = (() => {
   let cells = ''
   for (let y = 0; y < rows; y++)
@@ -144,27 +147,73 @@ const dither = (() => {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 })()
 
-// The course image from LEARN. Its space is held while it loads, and it is dropped if it fails.
+// The course image from LEARN, redrawn as a dither in its own theme color. Its space is
+// held while it loads, and it is dropped if it cannot be read.
 function Banner({ url }: { url: string }) {
   const image = useQuery(banner(url))
-  const [src, setSrc] = useState<string>()
-  const [loaded, setLoaded] = useState(false)
+  const color = useQuery({
+    queryKey: ['tint', url],
+    queryFn: () => tint(image.data as Blob),
+    enabled: !!image.data,
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
-    if (!image.data) return
-    const next = URL.createObjectURL(image.data)
-    setSrc(next)
-    return () => URL.revokeObjectURL(next)
-  }, [image.data])
-  if (image.isError || failed) return null
+    const target = canvas.current
+    const box = target?.parentElement
+    if (!image.data || !color.data || !target || !box) return
+    let bitmap: ImageBitmap | undefined
+    let frame = 0
+    let disposed = false
+    // Redraw when the banner resizes or the theme changes the tones.
+    const draw = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (!bitmap) return
+        halftone(target, bitmap, box, cell, rows)
+        setReady(true)
+      })
+    }
+    const resize = new ResizeObserver(draw)
+    const theme = new MutationObserver(draw)
+    const scheme = matchMedia('(prefers-color-scheme: dark)')
+    createImageBitmap(image.data).then(
+      (decoded) => {
+        if (disposed) return decoded.close()
+        bitmap = decoded
+        resize.observe(box)
+        theme.observe(document.documentElement, { attributeFilter: ['data-theme'] })
+        scheme.addEventListener('change', draw)
+      },
+      () => setFailed(true),
+    )
+    return () => {
+      disposed = true
+      cancelAnimationFrame(frame)
+      resize.disconnect()
+      theme.disconnect()
+      scheme.removeEventListener('change', draw)
+      bitmap?.close()
+    }
+  }, [image.data, color.data])
+  if (image.isError || color.isError || failed) return null
   return (
     <div
-      className={`banner${loaded ? ' loaded' : ''}`}
-      style={{ '--dither': dither, '--rows': rows } as CSSProperties}
+      aria-hidden="true"
+      className={`banner${color.data ? ' tinted' : ''}${ready ? ' ready' : ''}`}
+      style={
+        {
+          '--dither': dither,
+          '--rows': rows,
+          '--cell': `${cell}px`,
+          '--hue': color.data?.hue,
+          '--chroma': color.data?.chroma,
+        } as CSSProperties
+      }
     >
-      {src && (
-        <img src={src} alt="" onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
-      )}
+      <canvas ref={canvas} />
     </div>
   )
 }
