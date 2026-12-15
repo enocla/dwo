@@ -16,6 +16,6 @@ async function listPages() {
   }
 }
 listPages().catch(() => {
-  console.error('Cannot attach. Start npm run browser or supply a current DWO_CDP_URL.')
+  console.error('Cannot attach. Start pnpm browser or supply a current DWO_CDP_URL.')
   process.exitCode = 1
 })

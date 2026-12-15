@@ -12,16 +12,39 @@
     "agent": "node scripts/agent.js",
     "bridge": "node scripts/bridge.js",
     "approve": "node --env-file-if-exists=.env.local scripts/approve.js",
-    "api": "node scripts/api.js"
+    "api": "node scripts/api.js",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "lint": "biome lint src test/dev-access.test.ts dev-access.ts vite.config.ts && tsc --noEmit",
+    "format": "biome format --write src test/dev-access.test.ts dev-access.ts vite.config.ts index.html",
+    "format:check": "biome format src test/dev-access.test.ts dev-access.ts vite.config.ts index.html"
   },
   "dependencies": {
+    "@carbon/icons-react": "^11.93.0",
+    "@carbon/react": "^1.122.1",
+    "@carbon/styles": "^1.121.0",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-virtual": "^3.15.0",
     "@vercel/sandbox": "^5.3.1",
+    "dompurify": "^3.5.1",
+    "idb-keyval": "^6.3.0",
     "playwright-core": "^1.66.0",
-    "sanitize-html": "2.17.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-pdf": "^11.1.0",
+    "sanitize-html": "2.17.0",
+    "pdfjs-dist": "6.5.438"
   },
-  "overrides": {
-    "@vercel/cli-config": {
-      "zod": "4.6.7"
-    }
-  }
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "packageManager": "pnpm@12.9.0"
 }

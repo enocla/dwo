@@ -12,14 +12,14 @@ async function run() {
     const path = process.argv[3] || ''
     if (!path.startsWith('/') || path.startsWith('//')) {
       process.exitCode = 1
-      return { usage: 'npm run --silent agent -- get /courses|/upcoming|/notifications|...' }
+      return { usage: 'pnpm --silent agent get /courses|/upcoming|/notifications|...' }
     }
     return request('GET', undefined, 'v1' + path)
   }
   const home = ['learn', 'crowdmark'].includes(target)
   if ((!home && !allowed(target)) || !['text', 'aria'].includes(format)) {
     process.exitCode = 1
-    return { usage: 'npm run --silent agent -- status|login|close|learn|crowdmark|URL [text|aria] or get /path' }
+    return { usage: 'pnpm --silent agent status|login|close|learn|crowdmark|URL [text|aria] or get /path' }
   }
   let session = await request('POST')
   const deadline = Date.now() + 60000

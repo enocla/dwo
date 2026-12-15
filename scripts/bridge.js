@@ -43,6 +43,6 @@ async function run() {
 }
 
 run().catch(() => {
-  console.error('Cannot attach. Check bridge.env.local and run npm run browser first.')
+  console.error('Cannot attach. Check bridge.env.local and run pnpm browser first.')
   process.exitCode = 1
 })

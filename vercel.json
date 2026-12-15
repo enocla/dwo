@@ -6,6 +6,10 @@
     }
   },
   "rewrites": [
-    { "source": "/api/v1/(.*)", "destination": "/api/v1?__path=$1" }
-  ]
+    {
+      "source": "/api/v1/(.*)",
+      "destination": "/api/v1?__path=$1"
+    }
+  ],
+  "outputDirectory": "dist"
 }

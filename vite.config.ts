@@ -1,0 +1,49 @@
+import { readFileSync, existsSync } from 'node:fs'
+import { parseEnv } from 'node:util'
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+import { allowedClient, hostnames, workspacePath } from './dev-access.ts'
+
+export default defineConfig(({ command }) => {
+  const local =
+    command === 'serve' && existsSync('agent.env.local')
+      ? parseEnv(readFileSync('agent.env.local', 'utf8'))
+      : {}
+  const key = local.DWO_API_KEY
+  const allowedHosts = key ? hostnames() : []
+  return {
+    plugins: [react()],
+    define: { 'import.meta.env.LOCAL_API': JSON.stringify(Boolean(key)) },
+    server: {
+      host: '127.0.0.1',
+      cors: false,
+      allowedHosts,
+      fs: {
+        deny: [
+          '**/*env.local',
+          '**/*.env',
+          '**/*.env.*',
+          '**/.env*',
+          '**/*.{crt,pem}',
+          '**/.git/**',
+          '**/.dwo/**',
+          '**/.vercel/**',
+        ],
+      },
+      proxy: key
+        ? {
+            '/api/v1/': {
+              target: local.DWO_URL,
+              changeOrigin: true,
+              bypass(req) {
+                if (!allowedClient(req, allowedHosts) || !workspacePath(req.url ?? '')) return false
+              },
+              configure(proxy) {
+                proxy.on('proxyReq', (request) => request.setHeader('X-API-Key', key))
+              },
+            },
+          }
+        : undefined,
+    },
+  }
+})
