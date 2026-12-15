@@ -33,9 +33,11 @@ The Vercel browser offered Verified Push, Duo Mobile passcode, SMS passcode, pho
 
 After successful authentication, the browser accepts Duo's **Yes, this is my device** preference when offered. This is appropriate only for the private, single-owner sandbox. A successful LEARN sign-in enables one automatic reconnect. The next session can submit the stored Waterloo credentials once and let Duo evaluate the remembered profile. If another challenge is required, the agent stops and reports it. A fresh sign-in must succeed before automatic reconnect is enabled again.
 
-Each VM runs for 30 minutes. Vercel keeps the latest private filesystem snapshot, including the browser profile, for up to 30 days. This controls snapshot retention. Waterloo controls [Duo's remembered-device lifetime](https://guide.duo.com/universal-prompt#remembered-devices). A sandbox restart and a new sign-in can be necessary even when Duo still remembers the profile. Cookies stay in the hosted browser's profile.
+Each VM runs for 30 minutes. The API's `expiresAt` is the VM deadline. On stop, Vercel keeps one private [filesystem snapshot](https://vercel.com/docs/sandbox/concepts/snapshots) with no scheduled expiration. Each new snapshot replaces the previous one. The profile stays in the Vercel project, with no external database or off-site backup.
 
-Let the sandbox time out normally to preserve the profile. **The `close` command deletes the sandbox and requests deletion of its snapshots.** Use it only when you intend to forget the browser. The next sign-in may require a new approval.
+[Waterloo's Duo guide](https://uwaterloo.atlassian.net/wiki/spaces/ISTKB/pages/262013125/How%2Bto%2BRemember%2Byour%2BDevice%2Bwith%2BDuo) describes a 14-day Remember Me period. Actual prompts can vary. Retaining the profile does not extend Waterloo's sign-in or device-trust policies.
+
+Let the sandbox time out normally or use `bunx vercel sandbox stop dwo-browser` to save the profile and stop compute. Verify the saved snapshot with `bunx vercel sandbox snapshots ls`. **The `close` command deletes the sandbox and requests deletion of its snapshots.** Use it only when you intend to forget the browser. The next sign-in may require a new approval.
 
 ## Agent HTTP contract
 
