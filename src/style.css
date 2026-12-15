@@ -420,20 +420,24 @@ kbd {
 .bar strong {
   font-weight: 500;
 }
+.bar:has(> .icon:first-child) {
+  padding-left: 8px;
+}
+.bar > .icon[aria-current] {
+  color: var(--ink);
+}
 .actions {
   display: flex;
+  flex-shrink: 0;
   justify-content: flex-end;
   gap: 2px;
   margin-left: auto;
 }
-/* With file controls, title and actions split the remaining width so the controls sit centred. */
+/* The title takes all the width the file controls and actions leave, so it is cut short only
+   when it has to be. */
 .slot {
   display: flex;
   flex: none;
-}
-.bar:has(.tools) .crumbs,
-.bar:has(.tools) .actions {
-  flex: 1 1 0;
 }
 
 /* File tree */
@@ -467,6 +471,80 @@ kbd {
 }
 .homeLink {
   margin-bottom: 8px;
+}
+/* A row and its pin button. The button shows while the row is hovered or focused; touch
+   screens can't hover, so there it shows on the open file, open folders and pinned rows. */
+.item {
+  position: relative;
+}
+.item > .pin {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--ink-subtle);
+  opacity: 0;
+  transition:
+    opacity var(--fast),
+    background var(--fast),
+    color var(--fast);
+}
+.item > .pin:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.item:is(:hover, :focus-within) > .pin {
+  opacity: 1;
+}
+.item:is(:hover, :focus-within) > .row {
+  padding-right: 34px;
+}
+@media (hover: none) {
+  .item:has(> .row[aria-current], > .row[aria-expanded="true"]) > .pin,
+  .pinned .item > .pin {
+    opacity: 1;
+  }
+  .item:has(> .row[aria-current], > .row[aria-expanded="true"]) > .row,
+  .pinned .item > .row {
+    padding-right: 34px;
+  }
+}
+.pinned {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.pinned h4 {
+  padding: 2px 16px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-subtle);
+}
+.pinned > ul {
+  position: relative;
+}
+.pinned li {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.pinned .dragging,
+.pinned .dragging * {
+  cursor: grabbing;
+}
+.pinned .lifted {
+  position: relative;
+  z-index: 1;
+}
+.pinned .lifted > .item > .row {
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+.pinned .lifted > .branch {
+  opacity: 0.6;
 }
 .tree {
   flex: 1;
@@ -536,6 +614,7 @@ svg[viewBox="0 0 256 256"] > * {
   background: var(--surface);
 }
 .crumbs {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 6px;

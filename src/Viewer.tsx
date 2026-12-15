@@ -84,10 +84,12 @@ function File({ topic, blob, url }: { topic: Topic; blob: Blob; url: string }) {
   )
 }
 export default function Viewer({
+  course,
   entry,
   tree,
   chrome,
 }: {
+  course: number
   entry?: Entry
   tree: UseQueryResult<{ modules: Folder[] }>
   chrome: Chrome
@@ -105,6 +107,7 @@ export default function Viewer({
     <section className="viewer">
       <Bar
         chrome={chrome}
+        course={course}
         tools={<div className="slot" ref={setSlot} />}
         actions={
           <>

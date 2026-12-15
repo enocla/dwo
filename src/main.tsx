@@ -2,7 +2,6 @@ import {
   ArrowDownIcon,
   ArrowsInLineVerticalIcon,
   ArrowUpIcon,
-  CaretRightIcon,
   DotsSixVerticalIcon,
   HouseIcon,
   MagnifyingGlassIcon,
@@ -35,11 +34,11 @@ import {
   type Entry,
   type Selection,
   target,
-  type Folder,
   type Theme,
 } from './data'
 import Home from './Home'
-import { CharmIcon, type Chrome, Failure, FileIcon, Loading, To } from './ui'
+import { type Pin, Tree } from './Tree'
+import { type Chrome, Failure, FileIcon, Loading, To } from './ui'
 import Viewer from './Viewer'
 import '@fontsource-variable/inter/opsz.css'
 import './style.css'
@@ -119,75 +118,6 @@ function App() {
       <Loading label="Loading courses…" />
     )
   return <Workspace available={list.data.items} />
-}
-function Tree({
-  folders,
-  expanded,
-  toggle,
-  selected,
-  course,
-  after,
-}: {
-  folders: Folder[]
-  expanded: number[]
-  toggle: (id: number) => void
-  selected?: number
-  course: number
-  after: () => void
-}) {
-  return (
-    <ul>
-      {folders.map((folder) => {
-        const open = expanded.includes(folder.id)
-        return (
-          <li key={folder.id}>
-            <button
-              type="button"
-              className="row folder"
-              aria-expanded={open}
-              onClick={() => {
-                // Opening a folder usually means opening one of its first files next.
-                if (!open) for (const t of folder.topics.slice(0, 2)) warm(t)
-                toggle(folder.id)
-              }}
-            >
-              <CaretRightIcon size={11} weight="bold" className="caret" />
-              <CharmIcon name={open ? 'folder_open' : 'folder'} />
-              <span>{folder.title}</span>
-            </button>
-            {open && (
-              <div className="branch">
-                <ul>
-                  {folder.topics.map((t) => (
-                    <li key={t.id}>
-                      <To
-                        search={{ course, file: t.id }}
-                        after={after}
-                        className="row leaf"
-                        title={t.title}
-                        aria-current={selected === t.id ? 'page' : undefined}
-                      >
-                        <FileIcon topic={t} />
-                        <span>{t.title}</span>
-                      </To>
-                    </li>
-                  ))}
-                </ul>
-                <Tree
-                  folders={folder.modules}
-                  expanded={expanded}
-                  toggle={toggle}
-                  selected={selected}
-                  course={course}
-                  after={after}
-                />
-              </div>
-            )}
-          </li>
-        )
-      })}
-    </ul>
-  )
 }
 function Dialog({
   children,
@@ -517,6 +447,14 @@ function Workspace({ available }: { available: Course[] }) {
       go(target(current.id), true)
   }, [current, params])
   const [open, setOpen] = useState<number[]>([])
+  const [allPins, setAllPins] = useState(() => stored<Record<number, Pin[]>>('pins', {}))
+  const pins = (current && allPins[current.id]) || []
+  function setPins(next: Pin[]) {
+    if (!current) return
+    const all = { ...allPins, [current.id]: next }
+    save('pins', all)
+    setAllPins(all)
+  }
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -658,6 +596,11 @@ function Workspace({ available }: { available: Course[] }) {
                   selected={selected?.topic.id}
                   course={current.id}
                   after={after}
+                  pins={pins}
+                  setPins={setPins}
+                  togglePin={(pin) =>
+                    setPins(pins.includes(pin) ? pins.filter((p) => p !== pin) : [...pins, pin])
+                  }
                 />
               </div>
             </aside>
@@ -666,7 +609,7 @@ function Workspace({ available }: { available: Course[] }) {
         {home ? (
           <Home key={current.id} course={current} entries={entries} chrome={chrome} after={after} />
         ) : (
-          <Viewer entry={selected} tree={tree} chrome={chrome} />
+          <Viewer course={current.id} entry={selected} tree={tree} chrome={chrome} />
         )}
       </main>
       {modal === 'search' && (

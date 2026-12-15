@@ -157,6 +157,8 @@ export default function Home({
     <section className="viewer">
       <Bar
         chrome={chrome}
+        course={course.id}
+        home
         actions={
           <a
             className="icon"

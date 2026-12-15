@@ -2,6 +2,7 @@ import {
   CircleNotchIcon,
   CornersInIcon,
   CornersOutIcon,
+  HouseIcon,
   LinkSimpleIcon,
   SidebarSimpleIcon,
 } from '@phosphor-icons/react'
@@ -158,14 +159,18 @@ export function Failure({ error, retry }: { error: Error; retry: () => void }) {
   )
 }
 
-// The bar above the main panel: sidebar toggle, title, file controls, actions.
+// The bar above the main panel: sidebar toggle, course home, title, file controls, actions.
 export function Bar({
   chrome,
+  course,
+  home = false,
   children,
   tools,
   actions,
 }: {
   chrome: Chrome
+  course: number
+  home?: boolean
   children: ReactNode
   tools?: ReactNode
   actions?: ReactNode
@@ -177,6 +182,15 @@ export function Bar({
           <SidebarSimpleIcon size={16} />
         </button>
       )}
+      <To
+        search={{ course, home: true }}
+        className="icon"
+        title="Course home"
+        aria-label="Course home"
+        aria-current={home ? 'page' : undefined}
+      >
+        <HouseIcon size={16} />
+      </To>
       <div className="crumbs">{children}</div>
       {tools}
       <div className="actions">
