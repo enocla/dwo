@@ -4,8 +4,6 @@ import {
   ArrowUpIcon,
   CaretRightIcon,
   DotsSixVerticalIcon,
-  FolderIcon,
-  FolderOpenIcon,
   HouseIcon,
   MagnifyingGlassIcon,
   PlusIcon,
@@ -41,7 +39,7 @@ import {
   type Theme,
 } from './data'
 import Home from './Home'
-import { type Chrome, Failure, FileIcon, Loading, To } from './ui'
+import { CharmIcon, type Chrome, Failure, FileIcon, Loading, To } from './ui'
 import Viewer from './Viewer'
 import '@fontsource-variable/inter/opsz.css'
 import './style.css'
@@ -141,7 +139,6 @@ function Tree({
     <ul>
       {folders.map((folder) => {
         const open = expanded.includes(folder.id)
-        const Icon = open ? FolderOpenIcon : FolderIcon
         return (
           <li key={folder.id}>
             <button
@@ -154,8 +151,8 @@ function Tree({
                 toggle(folder.id)
               }}
             >
-              <CaretRightIcon size={12} weight="bold" className="caret" />
-              <Icon size={17} />
+              <CaretRightIcon size={11} weight="bold" className="caret" />
+              <CharmIcon name={open ? 'folder_open' : 'folder'} />
               <span>{folder.title}</span>
             </button>
             {open && (
@@ -270,7 +267,7 @@ function SearchDialog({
   return (
     <Dialog title="Search your courses" close={close}>
       <div className="query">
-        <MagnifyingGlassIcon size={18} />
+        <MagnifyingGlassIcon size={16} />
         <input
           type="search"
           aria-label="Search your courses"
@@ -373,7 +370,7 @@ function Settings({
         <div className="head">
           <h2>Settings</h2>
           <button type="button" className="icon" title="Close" onClick={close}>
-            <XIcon size={18} />
+            <XIcon size={16} />
           </button>
         </div>
         <h3>Courses</h3>
@@ -428,7 +425,7 @@ function Settings({
                       disabled={at === 0}
                       onClick={() => move(c.id, at - 1)}
                     >
-                      <ArrowUpIcon size={15} />
+                      <ArrowUpIcon size={14} />
                     </button>
                     <button
                       type="button"
@@ -437,9 +434,9 @@ function Settings({
                       disabled={at === shown.length - 1}
                       onClick={() => move(c.id, at + 1)}
                     >
-                      <ArrowDownIcon size={15} />
+                      <ArrowDownIcon size={14} />
                     </button>
-                    <DotsSixVerticalIcon size={16} className="grip" aria-hidden />
+                    <DotsSixVerticalIcon size={14} className="grip" aria-hidden />
                   </div>
                 )}
               </div>
@@ -595,7 +592,7 @@ function Workspace({ available }: { available: Course[] }) {
             className="icon round"
             onClick={() => setModal('tabs')}
           >
-            <PlusIcon size={16} />
+            <PlusIcon size={14} />
           </button>
           <button
             type="button"
@@ -603,7 +600,7 @@ function Workspace({ available }: { available: Course[] }) {
             aria-label="Search your courses"
             onClick={() => setModal('search')}
           >
-            <MagnifyingGlassIcon size={16} />
+            <MagnifyingGlassIcon size={14} />
             <span>Search</span>
             <kbd>⌘K</kbd>
           </button>
@@ -628,7 +625,7 @@ function Workspace({ available }: { available: Course[] }) {
                     title="Collapse all"
                     onClick={() => setOpen([])}
                   >
-                    <ArrowsInLineVerticalIcon size={17} />
+                    <ArrowsInLineVerticalIcon size={15} />
                   </button>
                   <button
                     type="button"
@@ -636,7 +633,7 @@ function Workspace({ available }: { available: Course[] }) {
                     title="Hide sidebar"
                     onClick={() => setHidden(true)}
                   >
-                    <SidebarSimpleIcon size={17} />
+                    <SidebarSimpleIcon size={15} />
                   </button>
                 </div>
               </div>
@@ -646,7 +643,7 @@ function Workspace({ available }: { available: Course[] }) {
                 className="row homeLink"
                 aria-current={home ? 'page' : undefined}
               >
-                <HouseIcon size={17} />
+                <HouseIcon size={15} />
                 <span>Course home</span>
               </To>
               <div className="tree">

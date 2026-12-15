@@ -66,7 +66,7 @@ function Story({ item, index }: { item: Announcement; index: number }) {
       <div className="meta">
         {item.pinned && (
           <span className="badge">
-            <PushPinIcon size={11} weight="fill" />
+            <PushPinIcon size={10} weight="fill" />
             Pinned
           </span>
         )}
@@ -93,7 +93,7 @@ function Story({ item, index }: { item: Announcement; index: number }) {
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? 'Show less' : 'Show more'}
-          <CaretDownIcon size={12} weight="bold" />
+          <CaretDownIcon size={11} weight="bold" />
         </button>
       )}
       {item.attachments.length > 0 && (
@@ -109,7 +109,7 @@ function Story({ item, index }: { item: Announcement; index: number }) {
                 download(file.url, file.name).catch(() => setFailed(file.name))
               }}
             >
-              <PaperclipIcon size={14} />
+              <PaperclipIcon size={13} />
               {file.name}
             </button>
           ))}
@@ -165,7 +165,7 @@ export default function Home({
             target="_blank"
             rel="noreferrer"
           >
-            <ArrowSquareOutIcon size={18} />
+            <ArrowSquareOutIcon size={16} />
           </a>
         }
       >
@@ -216,7 +216,7 @@ export default function Home({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    <Icon size={18} />
+                    <Icon size={16} />
                     <span>{name}</span>
                   </a>
                 ))}
@@ -226,12 +226,12 @@ export default function Home({
                   {(allLinks ? links : links.slice(0, 6)).map(({ topic }) => (
                     <li key={topic.id}>
                       <a href={topic.url ?? undefined} target="_blank" rel="noreferrer">
-                        <LinkSimpleIcon size={16} />
+                        <LinkSimpleIcon size={14} />
                         <span>
                           {topic.title}
                           <small>{host(topic.url ?? '')}</small>
                         </span>
-                        <ArrowSquareOutIcon size={14} className="trail" />
+                        <ArrowSquareOutIcon size={13} className="trail" />
                       </a>
                     </li>
                   ))}
@@ -244,7 +244,7 @@ export default function Home({
                         onClick={() => setAllLinks(!allLinks)}
                       >
                         {allLinks ? 'Show fewer' : `Show all ${links.length} links`}
-                        <CaretDownIcon size={12} weight="bold" />
+                        <CaretDownIcon size={11} weight="bold" />
                       </button>
                     </li>
                   )}

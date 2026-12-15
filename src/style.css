@@ -9,6 +9,18 @@
 /* Perplexity-style tokens. light-dark() follows color-scheme, which the theme setting overrides. */
 :root {
   color-scheme: light dark;
+  /* Charmed Icons palette: its light variant in light mode, its base palette in dark mode. */
+  --charm-blue: light-dark(#4565d6, #5d80ff);
+  --charm-gray: light-dark(#9595ac, #9595ac);
+  --charm-grayFolder: light-dark(#7e7e92, #7e7e92);
+  --charm-green: light-dark(#59b557, #84d877);
+  --charm-orange: light-dark(#ee6b41, #ff845b);
+  --charm-purple: light-dark(#8e4dff, #ab7aff);
+  --charm-red: light-dark(#d1435d, #ff5b78);
+  --charm-seafoam: light-dark(#24bc91, #41c09c);
+  --charm-teal: light-dark(#3aa1e8, #5cbafd);
+  --charm-white: light-dark(#606074, #bebed1);
+  --charm-yellow: light-dark(#e3881b, #ffad4c);
   --canvas: light-dark(#fbfbfb, #191a1a);
   --surface: light-dark(#ffffff, #202222);
   --subtle: light-dark(#f3f3f3, #252727);
@@ -492,12 +504,23 @@ kbd {
 .leaf[aria-current] {
   color: var(--ink);
 }
-.row > .pdfIcon,
-.pdfIcon {
-  color: var(--negative);
+/* Phosphor UI icons are filled outlines. A thin round-joined stroke in their own colour makes
+   every line a little heavier and softens the corners; sizes are a notch smaller to match. */
+svg[viewBox="0 0 256 256"] {
+  overflow: visible;
 }
-.fileIcon {
-  color: var(--ink-subtle);
+svg[viewBox="0 0 256 256"] > * {
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke, 8);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.charm {
+  flex-shrink: 0;
+}
+.linkIcon {
+  flex-shrink: 0;
+  color: var(--charm-teal);
 }
 
 /* Main panel */

@@ -77,7 +77,7 @@ function File({ topic, blob, url }: { topic: Topic; blob: Blob; url: string }) {
   return (
     <div className="center">
       <a className="btn primary" href={url} download={topic.fileName ?? topic.title}>
-        <DownloadSimpleIcon size={16} />
+        <DownloadSimpleIcon size={14} />
         Download file
       </a>
     </div>
@@ -115,7 +115,7 @@ export default function Viewer({
                 download={topic.fileName ?? topic.title}
                 href={url}
               >
-                <DownloadSimpleIcon size={18} />
+                <DownloadSimpleIcon size={16} />
               </a>
             )}
             {topic && (
@@ -126,7 +126,7 @@ export default function Viewer({
                 target="_blank"
                 rel="noreferrer"
               >
-                <ArrowSquareOutIcon size={18} />
+                <ArrowSquareOutIcon size={16} />
               </a>
             )}
           </>
@@ -135,7 +135,7 @@ export default function Viewer({
         {entry?.path.map((f) => (
           <span key={f.id}>
             {f.title}
-            <CaretRightIcon size={12} />
+            <CaretRightIcon size={11} />
           </span>
         ))}
         <strong>{topic?.title}</strong>
@@ -152,7 +152,7 @@ export default function Viewer({
             <h3>{topic.title}</h3>
             <a className="btn primary" href={external} target="_blank" rel="noreferrer">
               Open resource
-              <ArrowSquareOutIcon size={16} />
+              <ArrowSquareOutIcon size={14} />
             </a>
           </div>
         ) : file.error ? (

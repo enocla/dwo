@@ -134,7 +134,7 @@ function Outline({
                       })
                     }
                   >
-                    <CaretRightIcon size={12} weight="bold" />
+                    <CaretRightIcon size={11} weight="bold" />
                   </button>
                 ) : (
                   <i className="caret" />
@@ -274,7 +274,7 @@ function Contents({
           <strong>Pages</strong>
         )}
         <button type="button" className="icon" title="Close" onClick={close}>
-          <XIcon size={16} />
+          <XIcon size={14} />
         </button>
       </div>
       {showOutline ? (
@@ -699,7 +699,7 @@ export default function Pdf({
                 aria-pressed={contentsOpen}
                 onClick={() => toggleContents(!contentsOpen)}
               >
-                <ListBulletsIcon size={18} />
+                <ListBulletsIcon size={16} />
               </button>
               <i />
               <button
@@ -708,7 +708,7 @@ export default function Pdf({
                 disabled={current === 1}
                 onClick={() => jump(current - 1)}
               >
-                <CaretUpIcon size={16} />
+                <CaretUpIcon size={14} />
               </button>
               <input
                 aria-label="Page"
@@ -731,7 +731,7 @@ export default function Pdf({
                 disabled={current === count}
                 onClick={() => jump(current + 1)}
               >
-                <CaretDownIcon size={16} />
+                <CaretDownIcon size={14} />
               </button>
               <i className="zoomPart" />
               <button
@@ -741,7 +741,7 @@ export default function Pdf({
                 disabled={zoom <= min + 0.5}
                 onClick={() => zoomTo(down)}
               >
-                <MinusIcon size={16} />
+                <MinusIcon size={14} />
               </button>
               <button
                 type="button"
@@ -758,7 +758,7 @@ export default function Pdf({
                 disabled={zoom >= max - 0.5}
                 onClick={() => zoomTo(up)}
               >
-                <PlusIcon size={16} />
+                <PlusIcon size={14} />
               </button>
               <i className="zoomPart" />
               <button
@@ -767,7 +767,7 @@ export default function Pdf({
                 title="Fit to width"
                 onClick={() => zoomTo(fit)}
               >
-                <ArrowsHorizontalIcon size={18} />
+                <ArrowsHorizontalIcon size={16} />
               </button>
             </div>,
             slot,

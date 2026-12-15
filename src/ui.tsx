@@ -2,15 +2,13 @@ import {
   CircleNotchIcon,
   CornersInIcon,
   CornersOutIcon,
-  FileHtmlIcon,
-  FileIcon as PlainFileIcon,
-  FilePdfIcon,
   LinkSimpleIcon,
   SidebarSimpleIcon,
 } from '@phosphor-icons/react'
 import { useRouter } from '@tanstack/react-router'
 import { type ComponentProps, createContext, type ReactNode, useEffect, useRef } from 'react'
-import { pdf, prefetch, type Selection, type Topic } from './data'
+import { type Charm, charms } from './charms'
+import { prefetch, type Selection, type Topic } from './data'
 
 // A real link, so Cmd/Ctrl-click, middle-click and "Copy link" work. A plain click navigates
 // in place and pushes one history entry. Every link loads what it points to once the pointer
@@ -79,16 +77,48 @@ export type Chrome = {
   toggleFocus: () => void
 }
 
+// Charmed icon for each kind of file LEARN serves. Office formats have no icon of their own, so
+// documents and slides use the text page and spreadsheets the table.
+const kinds: [RegExp, Charm][] = [
+  [/\.pdf$/, 'pdf'],
+  [/\.html?$/, 'html'],
+  [/\.(docx?|odt|rtf|txt|pptx?|odp|key|pages)$/, 'text'],
+  [/\.(md|markdown)$/, 'markdown'],
+  [/\.(csv|tsv|xlsx?|ods|numbers)$/, 'csv'],
+  [/\.svg$/, 'svg'],
+  [/\.(png|jpe?g|gif|webp|bmp|heic|tiff?)$/, 'image'],
+  [/\.(mp4|mov|m4v|webm|mkv|avi|wmv)$/, 'video'],
+  [/\.(mp3|wav|m4a|aac|ogg|flac)$/, 'audio'],
+  [/\.(zip|rar|7z|tar|gz|tgz)$/, 'zip'],
+  [/\.(py|ipynb)$/, 'python'],
+  [/\.java$/, 'java'],
+  [/\.c$/, 'c'],
+  [/\.(cpp|cc|cxx)$/, 'cpp'],
+  [/\.(h|hpp)$/, 'c_header'],
+  [/\.(js|mjs|cjs)$/, 'javascript'],
+  [/\.ts$/, 'typescript'],
+  [/\.json$/, 'json'],
+  [/\.xml$/, 'xml'],
+  [/\.(tex|bib|sty|cls)$/, 'latex'],
+]
+export function CharmIcon({ name, size = 16 }: { name: Charm; size?: number }) {
+  return (
+    <svg
+      className="charm"
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      {charms[name]}
+    </svg>
+  )
+}
 export function FileIcon({ topic }: { topic: Topic }) {
-  const isPdf = pdf(topic)
-  const Icon = !topic.fileUrl
-    ? LinkSimpleIcon
-    : isPdf
-      ? FilePdfIcon
-      : /\.html?$/i.test(topic.fileName ?? '')
-        ? FileHtmlIcon
-        : PlainFileIcon
-  return <Icon size={17} className={isPdf ? 'pdfIcon' : 'fileIcon'} />
+  if (!topic.fileUrl) return <LinkSimpleIcon size={15} className="linkIcon" />
+  const name = (topic.fileName ?? '').toLowerCase()
+  return <CharmIcon name={kinds.find(([pattern]) => pattern.test(name))?.[1] ?? 'file'} />
 }
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
@@ -111,7 +141,7 @@ export function Loading({ label }: { label: string }) {
   return (
     <div className="center" role="status">
       <span className="loading">
-        <CircleNotchIcon size={18} className="spin" />
+        <CircleNotchIcon size={16} className="spin" />
         {label}
       </span>
     </div>
@@ -145,7 +175,7 @@ export function Bar({
     <div className="bar">
       {chrome.hidden && !chrome.focus && (
         <button type="button" className="icon" title="Show sidebar" onClick={chrome.show}>
-          <SidebarSimpleIcon size={18} />
+          <SidebarSimpleIcon size={16} />
         </button>
       )}
       <div className="crumbs">{children}</div>
@@ -159,7 +189,7 @@ export function Bar({
           aria-pressed={chrome.focus}
           onClick={chrome.toggleFocus}
         >
-          {chrome.focus ? <CornersInIcon size={18} /> : <CornersOutIcon size={18} />}
+          {chrome.focus ? <CornersInIcon size={16} /> : <CornersOutIcon size={16} />}
         </button>
       </div>
     </div>
