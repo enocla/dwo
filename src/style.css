@@ -37,6 +37,7 @@
   --accent: light-dark(#016a71, #4fc3d0);
   --accent-tint: light-dark(#dbeaea, #1d3537);
   --negative: light-dark(#a23544, #e0808d);
+  --positive: light-dark(#1d7f4e, #5fcf8e);
   --hover: light-dark(rgb(11 40 51 / 0.05), rgb(232 232 230 / 0.06));
   --scrim: light-dark(rgb(11 40 51 / 0.22), rgb(0 0 0 / 0.55));
   --shadow-color: light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.45));
@@ -2306,6 +2307,58 @@ a.event:hover {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+.dist {
+  position: relative;
+  width: 100%;
+}
+.dist svg {
+  display: block;
+  overflow: visible;
+}
+.dist .bar {
+  fill: color-mix(in srgb, var(--ink-subtle) 45%, var(--surface));
+}
+.dist .bar.you {
+  fill: var(--positive);
+}
+.dist .axis {
+  stroke: var(--hairline);
+  stroke-width: 1;
+}
+.dist .mean {
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.dist .hit {
+  fill: transparent;
+}
+.dist text {
+  font: 500 11px var(--sans);
+  fill: var(--ink-muted);
+}
+.dist text.you {
+  fill: var(--positive);
+  font-weight: 600;
+}
+.dist text.tick {
+  fill: var(--ink-subtle);
+}
+.tip {
+  position: absolute;
+  top: -8px;
+  transform: translate(-50%, -100%);
+  display: grid;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow-3);
+}
 .boxes,
 .boxKey {
   --box-fill: color-mix(in srgb, var(--accent) 18%, var(--surface));
@@ -2355,7 +2408,7 @@ a.event:hover {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--positive);
 }
 .boxKey .mean {
   width: 2px;
@@ -2446,9 +2499,18 @@ a.event:hover {
   font-weight: 500;
   white-space: nowrap;
 }
+/* Full marks green, lost marks red: soft for partial credit, strong for none. */
 .pill.full {
-  background: var(--accent-tint);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--positive) 16%, transparent);
+  color: var(--positive);
+}
+.pill.part {
+  background: color-mix(in srgb, var(--negative) 12%, transparent);
+  color: var(--negative);
+}
+.pill.none {
+  background: var(--negative);
+  color: var(--surface);
 }
 .pages > header .link {
   margin-left: auto;

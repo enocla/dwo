@@ -70,7 +70,7 @@ export function Boxes({
           y: 'row',
           key: 'id',
           r: compact ? 3.5 : 5.5,
-          fill: 'var(--accent)',
+          fill: 'var(--positive)',
           stroke: 'var(--box-halo)',
           strokeWidth: 2,
         }),

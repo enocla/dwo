@@ -1,6 +1,6 @@
 import { ArrowSquareOutIcon, CheckCircleIcon, LinkSimpleIcon } from '@phosphor-icons/react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BoxKey, type BoxRow, Boxes } from './Boxes'
 import {
   type Annotation,
@@ -13,6 +13,7 @@ import {
   type Result,
   result as resultQuery,
   save,
+  type Stats,
 } from './data'
 import { Markdown } from './Markdown'
 import { delay, fmt, Loaded, Meter, Sheet, stamp } from './sheet'
@@ -335,6 +336,148 @@ function percentRow(a: Assessment, r: Result | undefined): BoxRow | null {
   }
 }
 
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, width] as const
+}
+
+// One bar per score: the paper's step (whole, half, quarter or tenth marks) sets the bars, so
+// nothing is binned. Only a scale too fine for that (over 200 bars) is grouped evenly.
+function bars(stats: Stats) {
+  const outOf = Math.max(stats.outOf ?? stats.max, stats.max, 1)
+  const fits = (step: number) =>
+    stats.scores.every((s) => Math.abs(s / step - Math.round(s / step)) < 1e-6)
+  const found = [1, 0.5, 0.25, 0.1].find(fits)
+  const exact = found !== undefined && outOf / found <= 200
+  const step = exact ? (found as number) : outOf / 100
+  const count = Math.round(outOf / step) + 1
+  const at = (s: number) => Math.max(0, Math.min(count - 1, Math.round(s / step)))
+  const counts = new Array(count).fill(0)
+  for (const s of stats.scores) counts[at(s)]++
+  return { counts, step, outOf, exact, at }
+}
+
+// The class's scores as a histogram, with your bar marked and the mean drawn across.
+function Distribution({ stats, mine }: { stats: Stats; mine: number | null }) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const [hover, setHover] = useState<number | null>(null)
+  const { counts, step, outOf, exact, at } = useMemo(() => bars(stats), [stats])
+  const height = 168
+  const top = 22
+  const bottom = 22
+  const plot = height - top - bottom
+  const peak = Math.max(...counts, 1)
+  const slot = width / counts.length
+  const bar = Math.max(1, Math.min(24, slot - 2))
+  const mineAt = mine === null ? null : at(mine)
+  // Bar i is centred on the score i × step.
+  const x = (value: number) => (value / step + 0.5) * slot
+  const radius = Math.min(4, bar / 2)
+  return (
+    <div className="dist" ref={ref}>
+      {width > 0 && (
+        <svg
+          width={width}
+          height={height}
+          role="img"
+          aria-label={`Class scores out of ${fmt(outOf)}: mean ${fmt(stats.mean)}, median ${fmt(stats.median)}${mine !== null ? `, yours ${fmt(mine)}` : ''}`}
+        >
+          {<line className="axis" x1={0} x2={width} y1={top + plot + 0.5} y2={top + plot + 0.5} />}
+          {counts.map((n, i) => {
+            const h = n ? Math.max(2, (n / peak) * plot) : 0
+            const left = i * slot + (slot - bar) / 2
+            const y = top + plot - h
+            const r = Math.min(radius, h)
+            return (
+              <g key={i}>
+                {h > 0 && (
+                  <path
+                    className={i === mineAt ? 'bar you' : 'bar'}
+                    d={`M${left} ${top + plot}V${y + r}Q${left} ${y} ${left + r} ${y}H${left + bar - r}Q${left + bar} ${y} ${left + bar} ${y + r}V${top + plot}Z`}
+                  />
+                )}
+                {
+                  <rect
+                    className="hit"
+                    x={i * slot}
+                    y={0}
+                    width={slot}
+                    height={height}
+                    onPointerEnter={() => setHover(i)}
+                    onPointerLeave={() => setHover(null)}
+                  />
+                }
+              </g>
+            )
+          })}
+          {
+            <>
+              <line
+                className="mean"
+                x1={x(stats.mean)}
+                x2={x(stats.mean)}
+                y1={top - 4}
+                y2={top + plot}
+              />
+              <text
+                className="label"
+                x={x(stats.mean)}
+                y={top - 8}
+                textAnchor={stats.mean > outOf * 0.8 ? 'end' : 'middle'}
+              >
+                Mean {fmt(stats.mean)}
+              </text>
+              {mineAt !== null && mine !== null && (
+                <text
+                  className="label you"
+                  x={mineAt * slot + slot / 2}
+                  y={top + plot - (counts[mineAt] / peak) * plot - 6}
+                  textAnchor="middle"
+                >
+                  You
+                </text>
+              )}
+              <text className="tick" x={slot / 2} y={height - 6} textAnchor="middle">
+                0
+              </text>
+              <text className="tick" x={width - slot / 2} y={height - 6} textAnchor="middle">
+                {fmt(outOf)}
+              </text>
+            </>
+          }
+        </svg>
+      )}
+      {hover !== null && (
+        <div
+          className="tip"
+          style={{ left: Math.min(Math.max(hover * slot + slot / 2, 60), width - 60) }}
+        >
+          <strong>
+            {counts[hover]} {counts[hover] === 1 ? 'student' : 'students'}
+          </strong>
+          <span>
+            scored {exact ? '' : 'about '}
+            {fmt(hover * step, 2)}
+            {hover === mineAt ? ', like you' : ''}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Full marks, partial credit or none, for a question's score pill.
+const pillFor = (points: number | null, max: number | null) =>
+  points === null || !max ? '' : points >= max ? 'full' : points > 0 ? 'part' : 'none'
+
 const inks: Record<string, string> = {
   red: '#d1435d',
   blue: '#3565e0',
@@ -590,20 +733,7 @@ function ResultPage({
                 </div>
                 {r.distribution ? (
                   <div className="chart">
-                    <Boxes
-                      rows={[
-                        {
-                          key: 'class',
-                          label: 'Class',
-                          scores: r.distribution.scores,
-                          mean: r.distribution.mean,
-                          mine: r.score.points,
-                        },
-                      ]}
-                      max={r.distribution.outOf ?? r.score.max ?? r.distribution.max}
-                      label={`Class scores out of ${fmt(r.distribution.outOf ?? r.score.max)}: mean ${fmt(r.distribution.mean)}, median ${fmt(r.distribution.median)}${r.score.points !== null ? `, yours ${fmt(r.score.points)}` : ''}`}
-                    />
-                    <BoxKey />
+                    <Distribution stats={r.distribution} mine={r.score.points} />
                     <dl className="numbers">
                       {(
                         [
@@ -675,9 +805,7 @@ function ResultPage({
                             )}
                           </th>
                           <td>
-                            <span
-                              className={`pill${q.points !== null && q.max && q.points >= q.max ? ' full' : ''}`}
-                            >
+                            <span className={`pill ${pillFor(q.points, q.max)}`}>
                               {fmt(q.points)} / {fmt(q.max)}
                             </span>
                           </td>
