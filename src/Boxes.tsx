@@ -127,7 +127,7 @@ export function Boxes({
                 const head = rows.length > 1 ? `${d.category}\n` : ''
                 if (d.kind === 'outlier') return `${head}A student scored ${show(d.value)}`
                 const off = offScale.get(d.category) ?? 0
-                return `${head}Median ${show(d.median)}\nMiddle half ${show(d.q1)} to ${show(d.q3)}\nMost scored ${show(d.whiskerLow)} to ${show(d.whiskerHigh)}\n${d.count + off} students${off ? `, ${off} above ${show(top)} (not shown)` : ''}`
+                return `${head}Median ${show(d.median)}\nIQR ${show(d.q1)} to ${show(d.q3)}\nMost scored ${show(d.whiskerLow)} to ${show(d.whiskerHigh)}\n${d.count + off} students${off ? `, ${off} above ${show(top)} (not shown)` : ''}`
               },
             },
           }),
@@ -154,7 +154,7 @@ export function BoxKey() {
         <i className="mean" /> Class mean
       </span>
       <span>
-        <i className="box" /> Middle half of the class, split at the median
+        <i className="box" /> IQR
       </span>
     </div>
   )
