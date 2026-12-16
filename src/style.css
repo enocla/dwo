@@ -1640,23 +1640,6 @@ dialog footer kbd {
   transform: rotate(90deg);
 }
 
-/* Course pages in the sidebar, two to a line so the file tree keeps its room. */
-.navPages {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
-  margin: -4px 8px 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--hairline-soft);
-}
-.navPages .row {
-  width: auto;
-  height: 30px;
-  margin: 0;
-  gap: 7px;
-  font-size: 13px;
-}
-
 /* Course pages: grades, assignments, Crowdmark and the rest */
 .sheet {
   max-width: 880px;
@@ -2335,6 +2318,7 @@ a.event:hover {
   box-shadow: var(--shadow-3);
 }
 .message {
+  overflow-wrap: anywhere;
   margin-top: 16px;
   padding: 16px 18px;
   border-radius: 12px;
@@ -2346,8 +2330,9 @@ a.event:hover {
   font-weight: 600;
   color: var(--accent);
 }
-.message p {
-  white-space: pre-line;
+.message .prose {
+  font-size: 14px;
+  line-height: 22px;
 }
 .questions {
   width: 100%;

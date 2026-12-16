@@ -14,6 +14,7 @@ import {
   save,
   type Stats,
 } from './data'
+import { Markdown } from './Markdown'
 import { delay, fmt, Loaded, Meter, Sheet, stamp } from './sheet'
 import { type Chrome, To, when } from './ui'
 
@@ -589,7 +590,7 @@ function ResultPage({
               {r.message && (
                 <section className="message rise" style={delay(1)}>
                   <h2>From your instructor</h2>
-                  <p>{r.message}</p>
+                  <Markdown text={r.message} course={course.id} />
                 </section>
               )}
               {r.questions.length > 0 && (

@@ -4,6 +4,7 @@ import {
   ArrowUpIcon,
   DotsSixVerticalIcon,
   HouseIcon,
+  MarkerCircleIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   SidebarSimpleIcon,
@@ -42,7 +43,6 @@ import {
 } from './data'
 import Home from './Home'
 import { connect } from './links'
-import { pages } from './nav'
 import { type Pin, Tree } from './Tree'
 import { type Chrome, Failure, FileIcon, Loading, To } from './ui'
 import Viewer from './Viewer'
@@ -623,26 +623,21 @@ function Workspace({ available }: { available: Course[] }) {
               <To
                 search={{ course: current.id, home: true }}
                 after={after}
-                className="row homeLink"
+                className="row"
                 aria-current={home ? 'page' : undefined}
               >
                 <HouseIcon size={15} />
                 <span>Course home</span>
               </To>
-              <nav className="navPages" aria-label="Course pages">
-                {pages.map(([name, title, Icon]) => (
-                  <To
-                    key={name}
-                    search={{ course: current.id, view: name }}
-                    after={after}
-                    className="row"
-                    aria-current={view === name ? 'page' : undefined}
-                  >
-                    <Icon size={15} />
-                    <span>{title}</span>
-                  </To>
-                ))}
-              </nav>
+              <To
+                search={{ course: current.id, view: 'crowdmark' }}
+                after={after}
+                className="row homeLink"
+                aria-current={view === 'crowdmark' ? 'page' : undefined}
+              >
+                <MarkerCircleIcon size={15} />
+                <span>Crowdmark</span>
+              </To>
               <div className="tree">
                 <Tree
                   folders={modules ?? []}
