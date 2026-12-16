@@ -185,6 +185,54 @@ function annotation(a: Resource) {
 }
 export type Annotation = NonNullable<ReturnType<typeof annotation>>
 
+// Answers by question index ("0".."99"), each a list of option indexes (0 = A … 4 = E).
+function answers(value: unknown) {
+  const out = new Map<number, number[]>()
+  if (!value || typeof value !== 'object') return out
+  for (const [k, v] of Object.entries(value as Raw)) {
+    const index = Number(k)
+    if (!Number.isInteger(index) || index < 0 || index > 199 || !Array.isArray(v)) continue
+    const options = v.filter((o): o is number => Number.isInteger(o) && o >= 0 && o < 10)
+    if (options.length) out.set(index, options)
+  }
+  return out
+}
+
+// A multiple-choice question answered on Crowdmark's bubble sheet: the sheet's frame on its page
+// (fractions of the page, between the corner marks) and, per question on the sheet, the right
+// answer, what you bubbled, and the points it earned.
+function bubbles({
+  pageId,
+  placement,
+  key,
+  marked,
+  grades,
+}: {
+  pageId: string | null
+  placement: unknown
+  key: unknown
+  marked: unknown
+  grades: Raw | undefined
+}) {
+  const box = (placement ?? {}) as Raw
+  const frame = ['left', 'top', 'width', 'height'].map((k) => num(box[k]))
+  if (!pageId || frame.some((v) => v === null || v < 0 || v > 100)) return null
+  const [left, top, width, height] = frame.map((v) => (v as number) / 100)
+  const right = answers(key)
+  const mine = answers(marked)
+  const indexes = [...new Set([...right.keys(), ...mine.keys()])].sort((a, b) => a - b)
+  return {
+    pageId,
+    frame: { left, top, width, height },
+    items: indexes.map((index) => ({
+      index,
+      key: right.get(index) ?? [],
+      marked: mine.get(index) ?? [],
+      points: num(grades?.[index]),
+    })),
+  }
+}
+
 export function result(doc: Raw) {
   const { get, all } = index(doc)
   const exam = doc.data as Resource
@@ -211,6 +259,7 @@ export function result(doc: Raw) {
           ? p.attributes.url
           : null,
       masterPageId: idOf(rel(p, 'exam-master-page')),
+      omr: p.attributes?.['is-omr'] === true,
     }))
     .sort((a, b) => a.number - b.number)
   const pageForMaster = new Map(pages.map((p) => [p.masterPageId, p.id]))
@@ -218,6 +267,18 @@ export function result(doc: Raw) {
   const evaluations = new Map(
     all('evaluations').map((e) => [String(e.id), num(e.attributes?.points)]),
   )
+  // Bubble-sheet answers: what was read from your sheet (on the evaluation) and the points per
+  // answer (on its multiple-choice grading), keyed by the question's primary evaluation.
+  const marked = new Map(
+    all('evaluations').map((e) => [String(e.id), e.attributes?.['omr-results']]),
+  )
+  const gradings = new Map(
+    [...all('multiple-choice-grading'), ...all('multiple-choice-gradings')].map((g) => [
+      idOf(rel(g, 'evaluation')) ?? String(g.id),
+      (g.attributes?.grades ?? {}) as Raw,
+    ]),
+  )
+  const omrPage = pages.find((p) => p.omr)?.id ?? null
   const questions = rels(exam, 'exam-questions')
     .map((ref) => get(ref))
     .filter((q): q is Resource => !!q)
@@ -228,6 +289,7 @@ export function result(doc: Raw) {
       const earned = evaluations.get(String(a['primary-evaluation-id'])) ?? num(a.points)
       const scores = showResults ? numbers(t.results) : null
       const anchorPage = pageForMaster.get(idOf(rel(template, 'exam-master-page'))) ?? null
+      const evaluation = String(a['primary-evaluation-id'])
       return {
         id: String(q.id),
         label: String(a.label ?? t.label ?? ''),
@@ -240,6 +302,15 @@ export function result(doc: Raw) {
             : null,
         distribution: scores?.length
           ? { scores, outOf: num(t.points), ...stats(scores, earned) }
+          : null,
+        omr: a['attempted-omr']
+          ? bubbles({
+              pageId: omrPage ?? anchorPage,
+              placement: a['omr-placement'] ?? t['omr-placement'],
+              key: t['omr-answer-key'] ?? a['omr-answer-key'],
+              marked: marked.get(evaluation),
+              grades: gradings.get(evaluation),
+            })
           : null,
       }
     })
@@ -267,7 +338,7 @@ export function result(doc: Raw) {
     due: date(attrs.due),
     distribution: totals?.length ? { scores: totals, outOf: max, ...stats(totals, points) } : null,
     questions,
-    pages: pages.map(({ masterPageId: _, ...page }) => page),
+    pages: pages.map(({ masterPageId: _, omr: __, ...page }) => page),
     annotations: all('annotations')
       .map(annotation)
       .filter((a): a is Annotation => !!a),

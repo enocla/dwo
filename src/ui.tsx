@@ -35,7 +35,9 @@ export function To({
       onPointerEnter={(e) => {
         onPointerEnter?.(e)
         clearTimeout(timer.current)
-        timer.current = setTimeout(() => prefetch(search), e.pointerType === 'mouse' ? 65 : 0)
+        // A touch also fires pointerdown, which prefetches. Work started from a touch's
+        // pointerenter can make iOS Safari treat the tap as a hover and wait for a second one.
+        if (e.pointerType === 'mouse') timer.current = setTimeout(() => prefetch(search), 65)
       }}
       onPointerLeave={(e) => {
         onPointerLeave?.(e)

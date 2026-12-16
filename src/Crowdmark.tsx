@@ -412,16 +412,84 @@ const inks: Record<string, string> = {
 }
 const ink = (colour: string) => inks[colour.toLowerCase()] ?? colour
 
+// Crowdmark's bubble sheet, measured as fractions of the frame between its corner marks:
+// four columns of 25 questions, options A to E, with a gap after every fifth row.
+const sheet = { x: 0.0566, y: 0.233, option: 0.03745, column: 0.257, row: 0.02457 }
+const bubble = { width: 0.034, height: 0.0145 }
+
+function Bubbles({
+  omr,
+  width,
+  height,
+}: {
+  omr: NonNullable<Result['questions'][number]['omr']>
+  width: number
+  height: number
+}) {
+  const { frame } = omr
+  const x = (fx: number) => (frame.left + frame.width * fx) * width
+  const y = (fy: number) => (frame.top + frame.height * fy) * height
+  const w = bubble.width * frame.width * width
+  const h = bubble.height * frame.height * height
+  return omr.items.map((item) => {
+    const column = Math.floor(item.index / 25)
+    const row = item.index % 25
+    const cx = (option: number) => x(sheet.x + column * sheet.column + option * sheet.option)
+    const cy = y(sheet.y + (row + Math.floor(row / 5)) * sheet.row)
+    const same =
+      item.key.length === item.marked.length && item.key.every((o) => item.marked.includes(o))
+    const right = item.points === null ? same : item.points > 0
+    const wrong = item.marked.filter((o) => !item.key.includes(o))
+    return (
+      <g key={item.index} className="omr">
+        {item.key.map((o) => (
+          <rect
+            key={`k${o}`}
+            className="key"
+            x={cx(o) - w / 2}
+            y={cy - h / 2}
+            width={w}
+            height={h}
+            rx={h / 2}
+          />
+        ))}
+        {wrong.map((o) => (
+          <rect
+            key={`m${o}`}
+            className="wrong"
+            x={cx(o) - w / 2}
+            y={cy - h / 2}
+            width={w}
+            height={h}
+            rx={h / 2}
+          />
+        ))}
+        <text
+          className={right ? 'right' : 'wrong'}
+          x={cx(4) + w * 0.95}
+          y={cy}
+          fontSize={h * 1.5}
+          dominantBaseline="central"
+        >
+          {right ? '✓' : '✗'}
+        </text>
+      </g>
+    )
+  })
+}
+
 function PageScan({
   page,
   annotations,
   questions,
   reload,
+  course,
 }: {
   page: Result['pages'][number]
   annotations: Annotation[]
   questions: Result['questions']
   reload: () => void
+  course: number
 }) {
   const width = page.width ?? 1275
   const height = page.height ?? 1650
@@ -459,6 +527,12 @@ function PageScan({
             <path key={a.id} d={a.d} stroke={ink(a.colour)} className={a.kind} />
           ) : null,
         )}
+        {questions.map(
+          (q) =>
+            q.omr?.pageId === page.id && (
+              <Bubbles key={q.id} omr={q.omr} width={width} height={height} />
+            ),
+        )}
       </svg>
       {questions
         .filter((q) => q.anchor?.pageId === page.id)
@@ -484,12 +558,17 @@ function PageScan({
               style={{ left: `${a.x}%`, top: `${a.y}%`, '--ink': ink(a.colour) } as CSSProperties}
             >
               <i />
-              <p>
-                {a.points !== null && (
-                  <b>{a.points > 0 ? `+${fmt(a.points)}` : fmt(a.points).replace('-', '−')}</b>
-                )}
-                {a.text}
-              </p>
+              <div className="body">
+                <Markdown
+                  text={a.text}
+                  course={course}
+                  lead={
+                    a.points !== null && (
+                      <b>{a.points > 0 ? `+${fmt(a.points)}` : fmt(a.points).replace('-', '−')}</b>
+                    )
+                  }
+                />
+              </div>
             </div>
           ),
       )}
@@ -681,6 +760,7 @@ function ResultPage({
                       annotations={byPage.get(p.id) ?? []}
                       questions={r.questions}
                       reload={reload}
+                      course={course.id}
                     />
                   ))}
                 </section>

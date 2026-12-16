@@ -497,10 +497,21 @@ kbd {
   background: var(--hover);
   color: var(--ink);
 }
-.item:is(:hover, :focus-within) > .pin {
+/* Touch screens apply :hover on the first tap. A tap that reveals the pin would then count as a
+   hover in iOS Safari, which waits for a second tap to follow the link. Only real pointers and
+   keyboards reveal it. */
+@media (hover: hover) {
+  .item:hover > .pin {
+    opacity: 1;
+  }
+  .item:hover > .row {
+    padding-right: 34px;
+  }
+}
+.item:has(:focus-visible) > .pin {
   opacity: 1;
 }
-.item:is(:hover, :focus-within) > .row {
+.item:has(:focus-visible) > .row {
   padding-right: 34px;
 }
 @media (hover: none) {
@@ -2330,6 +2341,11 @@ a.event:hover {
   font-weight: 600;
   color: var(--accent);
 }
+.tex.display {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
 .message .prose {
   font-size: 14px;
   line-height: 22px;
@@ -2409,6 +2425,23 @@ a.event:hover {
 .scan svg .ink {
   stroke-width: 2.5;
 }
+.scan svg .omr rect.key {
+  stroke: #22945a;
+  fill: rgb(34 148 90 / 0.18);
+}
+.scan svg .omr rect.wrong {
+  stroke: #d1435d;
+}
+.scan svg .omr text {
+  stroke: none;
+  font-weight: 700;
+}
+.scan svg .omr text.right {
+  fill: #22945a;
+}
+.scan svg .omr text.wrong {
+  fill: #d1435d;
+}
 .scan figcaption {
   position: absolute;
   right: 0;
@@ -2450,7 +2483,7 @@ a.event:hover {
   background: var(--ink);
   box-shadow: 0 0 0 2px #fff;
 }
-.note p {
+.note .body {
   margin: 8px 0 0 8px;
   padding: 6px 10px;
   border-left: 3px solid var(--ink);
@@ -2459,7 +2492,17 @@ a.event:hover {
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
   font-size: 13px;
   line-height: 18px;
-  white-space: pre-line;
+}
+/* Scans stay white in dark mode, so comments keep light-theme colors. */
+.note .prose {
+  font-size: inherit;
+  line-height: inherit;
+}
+.note .prose > * + * {
+  margin-top: 0.4em;
+}
+.note .prose a {
+  color: #016a71;
 }
 .note b {
   margin-right: 6px;
@@ -2472,7 +2515,7 @@ a.event:hover {
   left: auto;
   right: -5px;
 }
-.note.flip p {
+.note.flip .body {
   margin: 8px 8px 0 0;
 }
 
@@ -2514,7 +2557,7 @@ a.event:hover {
   .note {
     max-width: 60%;
   }
-  .note p {
+  .note .body {
     font-size: 11px;
     line-height: 15px;
   }

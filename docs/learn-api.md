@@ -150,5 +150,11 @@ Only `cm_session_id` and `cm_uuid` are needed afterwards.
   - `annotations`: `CommentAnnotation` (`x`, `y` in percent, `text` with HTML entities, `points`),
     `PreformedAnnotation` stamps and `FreeformAnnotation` ink (`d`, an SVG path in page pixels)
     and `BoxAnnotation` (`x`, `y`, `width`, `height` in pixels)
+  - Multiple choice on the bubble sheet: the exam-question has `attempted-omr` and `omr-placement`
+    (`left`, `top`, `width`, `height` in percent of the page, the frame between the corner marks);
+    `exam-master-questions` `omr-answer-key` and the evaluation's `omr-results` map a question
+    index to option indexes (0 is A); `multiple-choice-grading` (linked to the `evaluation`) has
+    `grades` per index; the sheet is the `exam-pages` entry with `is-omr`. The sheet has four
+    columns of 25 questions, options A to E, with a gap after every fifth row.
 
 Relationship ids are sometimes numbers and sometimes strings for the same resource, so compare them as strings.

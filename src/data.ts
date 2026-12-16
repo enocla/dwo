@@ -542,6 +542,12 @@ export interface Result {
     max: number | null
     anchor: { pageId: string; x: number; y: number } | null
     distribution: Stats | null
+    // Multiple-choice answers on the bubble sheet. Options count from 0 (A).
+    omr: {
+      pageId: string
+      frame: { left: number; top: number; width: number; height: number }
+      items: { index: number; key: number[]; marked: number[]; points: number | null }[]
+    } | null
   }[]
   pages: {
     id: string

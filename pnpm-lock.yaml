@@ -193,6 +193,9 @@ importers:
       idb-keyval:
         specifier: ^6.3.0
         version: 6.3.0
+      katex:
+        specifier: ^0.19.1
+        version: 0.19.1
       pdfjs-dist:
         specifier: 6.5.438
         version: 6.5.438
@@ -759,6 +762,10 @@ packages:
       bare-abort-controller:
         optional: true
 
+  commander@15.1.0:
+    resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
+    engines: {node: '>=22.12.0'}
+
   cookie-es@3.1.1:
     resolution: {integrity: sha512-UaXxwISYJPTr9hwQxMFYZ7kNhSXboMXP+Z3TRX6f1/NyaGPfuNUZOWP1pUEb75B2HjfklIYLVRfWiFZJyC6Npg==}
 
@@ -862,6 +869,10 @@ packages:
 
   jsonlines@0.1.1:
     resolution: {integrity: sha512-ekDrAGso79Cvf+dtm+mL8OBI2bmAOt3gssYs833De/C9NmIpWDWyUO4zPgB5x2/OhY366dkhgfPMYfwZF7yOZA==}
+
+  katex@0.19.1:
+    resolution: {integrity: sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==}
+    hasBin: true
 
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
@@ -1503,6 +1514,8 @@ snapshots:
 
   bare-events@2.10.3: {}
 
+  commander@15.1.0: {}
+
   cookie-es@3.1.1: {}
 
   cross-spawn@7.1.2:
@@ -1596,6 +1609,10 @@ snapshots:
   jose@6.2.3: {}
 
   jsonlines@0.1.1: {}
+
+  katex@0.19.1:
+    dependencies:
+      commander: 15.1.0
 
   lightningcss-android-arm64@1.33.0:
     optional: true

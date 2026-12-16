@@ -245,7 +245,7 @@ test('assessments report status, and results only once marks are sent', () => {
   assert.equal(byTitle['Quiz 10'].crowdmarkUrl, `${cm}/student/assessments/quiz-10`)
 })
 
-test('a result joins scores, pages, question anchors, annotations and class distributions', () => {
+test('a result joins scores, pages, question anchors, annotations, bubbles and class distributions', () => {
   const doc = {
     data: {
       id: 'u1',
@@ -297,7 +297,12 @@ test('a result joins scores, pages, question anchors, annotations and class dist
       {
         id: 'mq2',
         type: 'exam-master-questions',
-        attributes: { label: 'MC', points: 17, results: [] },
+        attributes: {
+          label: 'MC',
+          points: 17,
+          results: [],
+          'omr-answer-key': { '0': [0], '1': [3], '2': ['x', 12] },
+        },
       },
       {
         id: '1',
@@ -310,12 +315,26 @@ test('a result joins scores, pages, question anchors, annotations and class dist
       {
         id: '2',
         type: 'exam-questions',
-        attributes: { label: 'MC', sequence: 10001, points: 15, 'primary-evaluation-id': 92 },
+        attributes: {
+          label: 'MC',
+          sequence: 10001,
+          points: 15,
+          'primary-evaluation-id': 92,
+          'attempted-omr': true,
+          'omr-placement': { left: 10, top: 20, width: 80, height: 60 },
+        },
         relationships: {
           'exam-master-question': { data: { id: 'mq2', type: 'exam-master-questions' } },
         },
       },
       { id: '91', type: 'evaluations', attributes: { points: 5 } },
+      { id: '92', type: 'evaluations', attributes: { 'omr-results': { '0': [1], '1': [3] } } },
+      {
+        id: 'g1',
+        type: 'multiple-choice-grading',
+        attributes: { grades: { '0': 0, '1': 2 } },
+        relationships: { evaluation: { data: { type: 'evaluations', id: 92 } } },
+      },
       {
         id: 'p1',
         type: 'exam-pages',
@@ -332,7 +351,13 @@ test('a result joins scores, pages, question anchors, annotations and class dist
       {
         id: 'p2',
         type: 'exam-pages',
-        attributes: { number: 2, width: 1200, height: 1995, url: 'javascript:alert(1)' },
+        attributes: {
+          number: 2,
+          width: 1200,
+          height: 1995,
+          url: 'javascript:alert(1)',
+          'is-omr': true,
+        },
       },
       {
         id: 'n1',
@@ -406,6 +431,16 @@ test('a result joins scores, pages, question anchors, annotations and class dist
   )
   assert.deepEqual(r.questions[0].anchor, { pageId: 'p1', x: 0.01, y: 0.15 })
   assert.equal(r.questions[1].distribution, null)
+  assert.equal(r.questions[0].omr, null)
+  assert.deepEqual(r.questions[1].omr, {
+    pageId: 'p2',
+    frame: { left: 0.1, top: 0.2, width: 0.8, height: 0.6 },
+    items: [
+      { index: 0, key: [0], marked: [1], points: 0 },
+      { index: 1, key: [3], marked: [3], points: 2 },
+    ],
+  })
+  assert.ok(!('omr' in r.pages[0]), 'the sheet flag stays internal')
   assert.equal(r.distribution?.count, 4)
   assert.equal(r.distribution?.outOf, 23)
   assert.equal(r.questions[0].distribution?.outOf, 6)
