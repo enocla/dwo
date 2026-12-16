@@ -19,6 +19,8 @@ import {
   client,
   content,
   courses,
+  crowdmark,
+  prefetch,
   flatten,
   label,
   loadPdf,
@@ -31,6 +33,7 @@ import {
   notifyTabs,
   stored,
   warm,
+  type Assessment,
   type Course,
   type Entry,
   type Selection,
@@ -43,6 +46,7 @@ import {
 import { CrowdmarkIcon } from './CrowdmarkIcon'
 import Home from './Home'
 import { connect } from './links'
+import { pages } from './nav'
 import { type Pin, Tree } from './Tree'
 import { type Chrome, Failure, FileIcon, Loading, To } from './ui'
 import Viewer from './Viewer'
@@ -197,40 +201,146 @@ function Dialog({
 const ordered = (available: Course[], tabs: number[]) =>
   tabs.flatMap((id) => available.find((c) => c.id === id) ?? [])
 const link = (entry: Entry): Selection => ({ course: entry.course.id, file: entry.topic.id })
+// One search result: a course home or page, a Crowdmark assessment, or a file.
+type Hit = {
+  key: string
+  kind: 0 | 1 | 2
+  title: string
+  where: string
+  // Words match anywhere in `text`, but only at the start of a `tag`, so the 7 in MATH 237
+  // does not match "quiz 7".
+  text: string
+  tags: string[]
+  search: Selection
+  icon: ReactNode
+  entry?: Entry
+}
+const tagsOf = (course: Course, ...more: string[]) => {
+  const name = label(course).toLowerCase()
+  return [...name.split(/\s+/), name.replaceAll(' ', ''), ...more]
+}
+const marks: Record<Assessment['status'], string> = {
+  graded: 'Graded',
+  submitted: 'Submitted',
+  missing: 'Missing',
+  open: 'Open',
+  pending: 'Not graded yet',
+}
+function courseHits(course: Course): Hit[] {
+  const name = label(course)
+  const hit = (key: string, title: string, search: Selection, icon: ReactNode): Hit => ({
+    key: `${course.id}-${key}`,
+    kind: 0,
+    title,
+    where: name,
+    text: title.toLowerCase(),
+    tags: tagsOf(course),
+    search,
+    icon,
+  })
+  return [
+    hit('home', 'Course home', { course: course.id, home: true }, <HouseIcon size={15} />),
+    ...pages.map(([view, title, Icon]) =>
+      hit(view, title, { course: course.id, view }, <Icon size={15} />),
+    ),
+  ]
+}
+function assessmentHits(course: Course, items: Assessment[]): Hit[] {
+  const name = label(course)
+  return items.flatMap((a) =>
+    a.slug
+      ? [
+          {
+            key: `${course.id}-cm-${a.slug}`,
+            kind: 1 as const,
+            title: a.title,
+            where: `${name} / Crowdmark · ${
+              a.status === 'graded' && a.percent !== null
+                ? `${Math.round(a.percent * 10) / 10}%`
+                : marks[a.status]
+            }`,
+            text: a.title.toLowerCase(),
+            tags: tagsOf(course, 'crowdmark'),
+            search: { course: course.id, view: 'crowdmark', item: a.slug },
+            icon: <CrowdmarkIcon size={15} />,
+          },
+        ]
+      : [],
+  )
+}
+function fileHit(entry: Entry): Hit {
+  const { course, topic, path } = entry
+  const name = label(course)
+  return {
+    key: `${course.id}-${topic.id}`,
+    kind: 2,
+    title: topic.title,
+    where: `${name} / ${path.map((f) => f.title).join(' / ')}`,
+    text: [topic.title, topic.fileName, ...path.map((f) => f.title)].join(' ').toLowerCase(),
+    tags: tagsOf(course),
+    search: link(entry),
+    icon: <FileIcon topic={topic} />,
+    entry,
+  }
+}
+// A stable combine, so TanStack Query hands back the same lists until one changes.
+const assessmentsOf = (all: { data?: { items: Assessment[] }; isPending: boolean }[]) => ({
+  items: all.map((q) => q.data?.items ?? []),
+  pending: all.some((q) => q.isPending),
+})
+// Load what a result opens: a file's document, or a page's data.
+const ready = (hit: Hit | undefined) =>
+  hit && (hit.entry ? warm(hit.entry.topic) : prefetch(hit.search))
 function SearchDialog({
   entries,
+  courses: list,
+  current,
   choose,
   close,
   pending,
 }: {
   entries: Entry[]
-  choose: (entry: Entry) => void
+  courses: Course[]
+  current: Course
+  choose: (search: Selection) => void
   close: () => void
   pending: boolean
 }) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const scroll = useRef(true)
-  const words = query.toLowerCase().trim().split(/\s+/)
-  const results = entries.filter(({ course, topic, path }) => {
-    const full = [
-      label(course),
-      label(course).replaceAll(' ', ''),
-      topic.title,
-      topic.fileName,
-      ...path.map((f) => f.title),
-    ]
-      .join(' ')
-      .toLowerCase()
-    return words.every((w) => full.includes(w))
+  // Each course's Crowdmark assessments, from the same cache the Crowdmark page uses.
+  const marked = useQueries({
+    queries: list.map((c) => crowdmark(c.id)),
+    combine: assessmentsOf,
   })
+  const hits = useMemo(
+    () => [
+      ...list.flatMap(courseHits),
+      ...list.flatMap((c, i) => assessmentHits(c, marked.items[i] ?? [])),
+      ...entries.map(fileHit),
+    ],
+    [list, marked.items, entries],
+  )
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  // With no query, show where you can go in this course, then every file. Otherwise rank
+  // results whose own name matches more of the words first, then pages, Crowdmark and files.
+  const results = words.length
+    ? hits
+        .filter((h) =>
+          words.every((w) => h.text.includes(w) || h.tags.some((t) => t.startsWith(w))),
+        )
+        .map((h) => ({ h, score: words.filter((w) => h.title.toLowerCase().includes(w)).length }))
+        .sort((a, b) => b.score - a.score || a.h.kind - b.h.kind)
+        .map(({ h }) => h)
+    : hits.filter((h) => h.kind === 2 || h.search.course === current.id)
   const active = results[index]
   const next = results[index + 1]
-  // Load the highlighted result once it settles, then the one after it, so arrowing down a
-  // list or pausing while typing finds files ready.
+  // Load the highlighted result once it settles, then the next file, so arrowing down a list
+  // or pausing while typing finds them ready.
   useEffect(() => {
-    const now = setTimeout(() => warm(active?.topic), 120)
-    const soon = setTimeout(() => warm(next?.topic), 450)
+    const now = setTimeout(() => ready(active), 120)
+    const soon = setTimeout(() => next?.entry && ready(next), 450)
     if (scroll.current)
       document.getElementById(`match-${index}`)?.scrollIntoView({ block: 'nearest' })
     return () => {
@@ -238,6 +348,7 @@ function SearchDialog({
       clearTimeout(soon)
     }
   }, [index, active, next])
+  const loading = pending || marked.pending
   return (
     <Dialog title="Search your courses" close={close}>
       <div className="query">
@@ -245,7 +356,7 @@ function SearchDialog({
         <input
           type="search"
           aria-label="Search your courses"
-          placeholder="Search files in your courses"
+          placeholder="Search pages, Crowdmark and files"
           value={query}
           onChange={(e) => {
             scroll.current = true
@@ -255,8 +366,8 @@ function SearchDialog({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && active) {
               if (e.metaKey || e.ctrlKey)
-                window.open(router.buildLocation({ to: '/', search: link(active) }).href, '_blank')
-              else choose(active)
+                window.open(router.buildLocation({ to: '/', search: active.search }).href, '_blank')
+              else choose(active.search)
             }
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
@@ -269,10 +380,10 @@ function SearchDialog({
         />
       </div>
       <div className="matches">
-        {results.slice(0, 200).map(({ topic, course, path }, i) => (
+        {results.slice(0, 200).map((hit, i) => (
           <To
-            key={`${course.id}-${topic.id}`}
-            search={link(results[i])}
+            key={hit.key}
+            search={hit.search}
             after={close}
             id={`match-${i}`}
             className={i === index ? 'highlight' : ''}
@@ -282,18 +393,14 @@ function SearchDialog({
               setIndex(i)
             }}
           >
-            <FileIcon topic={topic} />
+            {hit.icon}
             <span>
-              {topic.title}
-              <small>
-                {label(course)} / {path.map((f) => f.title).join(' / ')}
-              </small>
+              {hit.title}
+              <small>{hit.where}</small>
             </span>
           </To>
         ))}
-        {!results.length && (
-          <p className="muted">{pending ? 'Loading files…' : 'No matching files'}</p>
-        )}
+        {!results.length && <p className="muted">{loading ? 'Loading…' : 'Nothing matches'}</p>}
       </div>
       <footer>
         <span>
@@ -542,9 +649,9 @@ function Workspace({ available }: { available: Course[] }) {
     setModal(null)
     if (narrow()) setHidden(true)
   }
-  function choose(entry: Entry) {
+  function choose(search: Selection) {
     after()
-    go(link(entry))
+    go(search)
   }
   const chrome: Chrome = {
     hidden,
@@ -681,6 +788,8 @@ function Workspace({ available }: { available: Course[] }) {
       {modal === 'search' && (
         <SearchDialog
           entries={visible.flatMap((c, i) => flatten(c, trees[i]?.data?.modules ?? []))}
+          courses={visible}
+          current={current}
           pending={trees.some((q) => q.isPending)}
           choose={choose}
           close={() => setModal(null)}
