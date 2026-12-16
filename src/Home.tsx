@@ -1,17 +1,9 @@
 import {
   ArrowSquareOutIcon,
-  BookOpenIcon,
-  CalendarBlankIcon,
   CaretDownIcon,
-  ChartBarIcon,
-  ChatsCircleIcon,
-  ClipboardTextIcon,
-  ExamIcon,
   LinkSimpleIcon,
-  MegaphoneIcon,
   PaperclipIcon,
   PushPinIcon,
-  UsersThreeIcon,
 } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
@@ -24,27 +16,14 @@ import {
   type Entry,
   label,
 } from './data'
-import { cleanHtml } from './html'
+import { followInternal } from './links'
+import { pages } from './nav'
+import { useClean } from './Prose'
 import { halftone } from './halftone'
 import { tint } from './tint'
 import { Bar, type Chrome, Failure, FileIcon, To, when } from './ui'
 
 const learn = 'https://learn.uwaterloo.ca'
-const tools = [
-  ['Content', BookOpenIcon, (ou: number) => `/d2l/le/content/${ou}/Home`],
-  ['Grades', ChartBarIcon, (ou: number) => `/d2l/lms/grades/my_grades/main.d2l?ou=${ou}`],
-  [
-    'Assignments',
-    ClipboardTextIcon,
-    (ou: number) => `/d2l/lms/dropbox/user/folders_list.d2l?ou=${ou}&isprv=0`,
-  ],
-  ['Quizzes', ExamIcon, (ou: number) => `/d2l/lms/quizzing/user/quizzes_list.d2l?ou=${ou}`],
-  ['Discussions', ChatsCircleIcon, (ou: number) => `/d2l/le/${ou}/discussions/List`],
-  ['Calendar', CalendarBlankIcon, (ou: number) => `/d2l/le/calendar/${ou}`],
-  ['Classlist', UsersThreeIcon, (ou: number) => `/d2l/lms/classlist/classlist.d2l?ou=${ou}`],
-  ['Announcements', MegaphoneIcon, (ou: number) => `/d2l/lms/news/main.d2l?ou=${ou}`],
-] as const
-
 function host(url: string) {
   try {
     return new URL(url).hostname.replace(/^www\./, '')
@@ -54,22 +33,10 @@ function host(url: string) {
 }
 const delay = (i: number) => ({ '--i': Math.min(i, 8) }) as CSSProperties
 
-function Story({ item, index }: { item: Announcement; index: number }) {
-  const [html, setHtml] = useState<string>()
+function Story({ item, index, course }: { item: Announcement; index: number; course: number }) {
   const [expanded, setExpanded] = useState(false)
   const [failed, setFailed] = useState<string>()
-  useEffect(() => {
-    if (!item.html) return
-    let disposed = false
-    const urls: string[] = []
-    void cleanHtml(item.html, item.learnUrl ?? learn, (url) => urls.push(url)).then((body) => {
-      if (!disposed) setHtml(body)
-    })
-    return () => {
-      disposed = true
-      for (const url of urls) URL.revokeObjectURL(url)
-    }
-  }, [item])
+  const html = useClean(item.html, item.learnUrl ?? learn, course)
   const long = (item.text?.length ?? 0) > 700 || (item.html?.length ?? 0) > 4000
   return (
     <article className="story rise" style={delay(index)}>
@@ -84,10 +51,14 @@ function Story({ item, index }: { item: Announcement; index: number }) {
           {when(item.date)}
         </time>
       </div>
-      <h3>{item.title}</h3>
+      <h3>
+        <To search={{ course, view: 'announcements', item: item.id }}>{item.title}</To>
+      </h3>
       {html !== undefined ? (
+        // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: this only catches clicks on the links inside, which handle keys themselves.
         <div
           className={`prose${long && !expanded ? ' clamp' : ''}`}
+          onClick={followInternal}
           dangerouslySetInnerHTML={{ __html: html /* Sanitized by cleanHtml. */ }}
         />
       ) : (
@@ -230,7 +201,6 @@ export default function Home({
   after: () => void
 }) {
   const news = useQuery(announcements(course.id))
-  const [all, setAll] = useState(false)
   const [allLinks, setAllLinks] = useState(false)
   const links = useMemo(() => {
     const seen = new Set<string>()
@@ -294,13 +264,17 @@ export default function Home({
               <p className="muted empty">No announcements yet.</p>
             ) : (
               <>
-                {(all ? items : items.slice(0, 8)).map((item, i) => (
-                  <Story key={item.id} item={item} index={i} />
+                {items.slice(0, 8).map((item, i) => (
+                  <Story key={item.id} item={item} index={i} course={course.id} />
                 ))}
-                {!all && items.length > 8 && (
-                  <button type="button" className="btn tonal" onClick={() => setAll(true)}>
-                    Show {items.length - 8} older
-                  </button>
+                {items.length > 8 && (
+                  <To
+                    className="btn tonal"
+                    search={{ course: course.id, view: 'announcements' }}
+                    after={after}
+                  >
+                    All {items.length} announcements
+                  </To>
                 )}
               </>
             )}
@@ -309,17 +283,16 @@ export default function Home({
             <section className="widget rise" style={delay(1)}>
               <h2>Quick links</h2>
               <div className="tiles">
-                {tools.map(([name, Icon, path]) => (
-                  <a
-                    key={name}
+                {pages.map(([view, name, Icon]) => (
+                  <To
+                    key={view}
                     className="tile"
-                    href={learn + path(course.id)}
-                    target="_blank"
-                    rel="noreferrer"
+                    search={{ course: course.id, view }}
+                    after={after}
                   >
                     <Icon size={16} />
                     <span>{name}</span>
-                  </a>
+                  </To>
                 ))}
               </div>
               {links.length > 0 && (

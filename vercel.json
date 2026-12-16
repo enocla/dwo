@@ -1,7 +1,7 @@
 {
   "functions": {
-    "api/*.js": {
-      "includeFiles": "{worker/**,lib/browser.js,lib/interaction.js}",
+    "api/*.ts": {
+      "includeFiles": "worker/**",
       "maxDuration": 300
     }
   },

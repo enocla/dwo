@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import type { IncomingMessage } from 'node:http'
 import { BlockList } from 'node:net'
 import { hostname, networkInterfaces } from 'node:os'
+import { workspaceRead } from './lib/route-table.ts'
 
 export function hostnames() {
   const names = new Set([
@@ -72,16 +73,12 @@ export function allowedClient(
   return false
 }
 
-const readable =
-  /^\/api\/v1\/courses\/\d+\/(?:image|content(?:\/topics\/\d+\/file)?|announcements(?:\/\d+\/attachments\/\d+)?)$/
-
-// Keep the owner key scoped to the workspace's read-only requests.
+// Keep the owner key scoped to the workspace's read-only requests: the same routes a browser
+// cookie may read in production (lib/route-table.ts).
 export function workspacePath(url: string) {
-  const [path, query] = url.split('?', 2)
-  if (path === '/api/v1/courses') return url === '/api/v1/courses?current=true'
-  if (path === '/api/v1/files') {
-    const params = new URLSearchParams(query)
-    return params.size === 1 && /^\/(content|shared)\//.test(params.get('url') ?? '')
-  }
-  return !query && readable.test(path)
+  const [path, query = ''] = url.split('?', 2)
+  const params = new URLSearchParams(query)
+  // Vercel's rewrite adds __path, so a supplied one could pick a different route upstream.
+  if (!path.startsWith('/api/v1/') || params.has('__path')) return false
+  return workspaceRead('GET', path.slice('/api/v1'.length), params)
 }

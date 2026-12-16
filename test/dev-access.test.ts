@@ -41,7 +41,7 @@ test('keyless requests require a permitted connection, host and same-origin clie
     assert.ok(!permits('192.168.1.3', '192.168.1.200', headers))
   }
 })
-test('the proxy only forwards course tree, image, announcement and file requests', () => {
+test('the proxy only forwards read-only workspace requests', () => {
   for (const path of [
     'courses?current=true',
     'courses/123/content',
@@ -50,13 +50,25 @@ test('the proxy only forwards course tree, image, announcement and file requests
     'courses/123/announcements',
     'courses/123/announcements/7/attachments/8',
     'files?url=%2Fcontent%2Fenforced%2Fpic.jpg',
+    'courses/123/grades',
+    'courses/123/announcements/7',
+    'courses/123/assignments/9/submissions/1/files/2',
+    'courses/123/discussions/4/topics/5/posts',
+    'crowdmark/courses',
+    'crowdmark/courses/math-237-fall-2026',
+    'crowdmark/results/929b971d-0cbd-4c76-94f9-f78c647a610f',
+    'courses/123/crowdmark',
+    'courses/123/links?url=%2Fd2l%2Fcommon%2Fdialogs%2FquickLink%2FquickLink.d2l%3Fou%3D123',
   ])
     assert.ok(workspacePath(`/api/v1/${path}`))
   for (const path of [
     'session',
     'raw/d2l/api/le',
-    'courses/123/grades',
-    'courses/123/announcements/7',
+    'me',
+    'notifications',
+    'courses/123/content/archive',
+    'crowdmark/session',
+    'crowdmark/results/not-a-uuid',
     'files?url=/d2l/api/le',
     'courses/123/content?__path=session',
   ])

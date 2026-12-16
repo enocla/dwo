@@ -1,0 +1,699 @@
+import { ArrowSquareOutIcon, CheckCircleIcon, LinkSimpleIcon } from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type Annotation,
+  type Assessment,
+  type Course,
+  crowdmark,
+  crowdmarkChoice,
+  crowdmarkCourses,
+  label,
+  type Result,
+  result as resultQuery,
+  save,
+  type Stats,
+} from './data'
+import { delay, fmt, Loaded, Meter, Sheet, stamp } from './sheet'
+import { type Chrome, To, when } from './ui'
+
+const statusNames: Record<Assessment['status'], string> = {
+  graded: 'Graded',
+  submitted: 'Submitted',
+  missing: 'Missing',
+  open: 'Open',
+  pending: 'Not graded yet',
+}
+
+// Pick the Crowdmark course for a LEARN course by hand, when code and term do not match.
+function Chooser({
+  course,
+  chosen,
+  choose,
+}: {
+  course: Course
+  chosen: string | null
+  choose: (slug: string | null) => void
+}) {
+  const query = useQuery(crowdmarkCourses())
+  return (
+    <Loaded query={query}>
+      {(data) => {
+        const list = [...data.items].sort(
+          (a, b) =>
+            Number(a.archived) - Number(b.archived) ||
+            Number(a.learnCourseId !== null) - Number(b.learnCourseId !== null) ||
+            a.name.localeCompare(b.name),
+        )
+        return (
+          <section className="group rise">
+            <header>
+              <h2>Which Crowdmark course is {label(course)}?</h2>
+            </header>
+            <p className="muted small">
+              DWO matches courses by code and term. Pick one to link it to this course on this
+              device.
+            </p>
+            <ul className="list choose">
+              {list.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    className="entry row-entry"
+                    aria-pressed={chosen === c.id}
+                    onClick={() => choose(c.id)}
+                  >
+                    <strong>{c.name}</strong>
+                    <span className="meta">
+                      {c.archived && <span className="badge muted">Archived</span>}
+                      {c.learnCourseId !== null && c.learnCourseId !== course.id && (
+                        <span>Matched elsewhere</span>
+                      )}
+                      <span>
+                        {c.assessmentCount} assessment{c.assessmentCount === 1 ? '' : 's'}
+                      </span>
+                      {chosen === c.id && <CheckCircleIcon size={14} weight="fill" />}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {chosen && (
+              <button type="button" className="btn ghost" onClick={() => choose(null)}>
+                Go back to automatic matching
+              </button>
+            )}
+          </section>
+        )
+      }}
+    </Loaded>
+  )
+}
+
+export default function Crowdmark({
+  course,
+  chrome,
+  item,
+}: {
+  course: Course
+  chrome: Chrome
+  item?: string | number
+}) {
+  const [chosen, setChosen] = useState(() => crowdmarkChoice(course.id))
+  const [choosing, setChoosing] = useState(false)
+  const query = useQuery(crowdmark(course.id))
+  function choose(slug: string | null) {
+    save(`crowdmark-${course.id}`, slug)
+    setChosen(slug)
+    setChoosing(false)
+  }
+  if (item) {
+    const found = query.data?.items.find((a) => a.slug === String(item))
+    if (found?.resultId)
+      return <ResultPage course={course} chrome={chrome} assessment={found} id={found.resultId} />
+    return (
+      <Sheet
+        course={course}
+        chrome={chrome}
+        view="crowdmark"
+        title={found?.title ?? 'Assessment'}
+        learnUrl={found?.crowdmarkUrl}
+        learnLabel="Open in Crowdmark"
+      >
+        <Loaded query={query}>
+          {() => (
+            <p className="muted empty">
+              {found
+                ? `${statusNames[found.status]}. Results show here once marks are sent.`
+                : 'This assessment is not in your Crowdmark course.'}
+            </p>
+          )}
+        </Loaded>
+      </Sheet>
+    )
+  }
+  const data = query.data
+  const linked = data?.course
+  return (
+    <Sheet
+      course={course}
+      chrome={chrome}
+      view="crowdmark"
+      learnUrl={linked?.crowdmarkUrl}
+      learnLabel="Open in Crowdmark"
+      sub={
+        linked && (
+          <>
+            <span className="muted">{linked.name}</span>
+            <button type="button" className="link" onClick={() => setChoosing(!choosing)}>
+              {choosing ? 'Cancel' : 'Not this course?'}
+            </button>
+          </>
+        )
+      }
+    >
+      <Loaded query={query} label="Loading Crowdmark">
+        {(data) =>
+          choosing || !data.course ? (
+            <>
+              {!data.course && !chosen && (
+                <p className="muted empty">No Crowdmark course matched {label(course)}.</p>
+              )}
+              <Chooser course={course} chosen={chosen} choose={choose} />
+            </>
+          ) : (
+            <Overview course={course} items={data.items} />
+          )
+        }
+      </Loaded>
+    </Sheet>
+  )
+}
+
+function Overview({ course, items }: { course: Course; items: Assessment[] }) {
+  if (!items.length) return <p className="muted empty">No assessments yet.</p>
+  const graded = items.filter((a) => a.percent !== null)
+  const average = graded.length
+    ? graded.reduce((sum, a) => sum + (a.percent ?? 0), 0) / graded.length
+    : null
+  const groups = (['test', 'assignment', 'other'] as const)
+    .map((kind) => [kind, items.filter((a) => a.kind === kind)] as const)
+    .filter(([, list]) => list.length)
+  return (
+    <>
+      <div className="stats rise">
+        {average !== null && (
+          <div className="stat lead">
+            <small>Average</small>
+            <strong>{fmt(average, 1)}%</strong>
+            <span>across graded work</span>
+          </div>
+        )}
+        <div className="stat">
+          <small>Graded</small>
+          <strong>{graded.length}</strong>
+          <span>of {items.length}</span>
+        </div>
+        {graded[0] && (
+          <div className="stat">
+            <small>Latest</small>
+            <strong>{fmt(graded[0].percent, 1)}%</strong>
+            <span>{graded[0].title}</span>
+          </div>
+        )}
+      </div>
+      {groups.map(([kind, list], g) => (
+        <section key={kind} className="group rise" style={delay(g + 1)}>
+          <header>
+            <h2>{kind === 'test' ? 'Tests' : kind === 'assignment' ? 'Assignments' : 'Other'}</h2>
+          </header>
+          <ul className="list">
+            {list.map((a) => {
+              const body = (
+                <>
+                  <span className="what">
+                    <strong>{a.title}</strong>
+                    <span className="meta">
+                      <span className={`badge ${a.status}`}>{statusNames[a.status]}</span>
+                      {a.gradedAt ? (
+                        <time dateTime={a.gradedAt}>Marked {when(a.gradedAt)}</time>
+                      ) : a.due ? (
+                        <time dateTime={a.due}>Due {stamp(a.due)}</time>
+                      ) : null}
+                    </span>
+                  </span>
+                  {a.percent !== null && (
+                    <>
+                      <Meter percent={a.percent} />
+                      <span className="score">
+                        <strong>{fmt(a.percent, 1)}%</strong>
+                      </span>
+                    </>
+                  )}
+                </>
+              )
+              return (
+                <li key={a.id}>
+                  {a.resultId && a.slug ? (
+                    <To
+                      className="entry assessment"
+                      search={{ course: course.id, view: 'crowdmark', item: a.slug }}
+                    >
+                      {body}
+                    </To>
+                  ) : (
+                    <div className="entry assessment">{body}</div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}
+
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, width] as const
+}
+
+// Scores counted into bars: one per point when the scale is short, else twenty even bins.
+function bins(stats: Stats) {
+  const outOf = Math.max(stats.outOf ?? stats.max, stats.max, 1)
+  const whole = outOf <= 40
+  const count = whole ? Math.floor(outOf) + 1 : 20
+  const size = whole ? 1 : outOf / count
+  const counts = new Array(count).fill(0)
+  for (const s of stats.scores) counts[Math.max(0, Math.min(count - 1, Math.floor(s / size)))]++
+  return {
+    counts,
+    size,
+    outOf,
+    whole,
+    at: (s: number) => Math.max(0, Math.min(count - 1, Math.floor(s / size))),
+  }
+}
+const range = (i: number, size: number, whole: boolean) =>
+  whole ? fmt(i * size) : `${fmt(i * size, 1)}–${fmt((i + 1) * size, 1)}`
+
+// The class's scores as a histogram, with your bar marked and the mean drawn across.
+function Distribution({
+  stats,
+  mine,
+  mini = false,
+}: {
+  stats: Stats
+  mine: number | null
+  mini?: boolean
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const [hover, setHover] = useState<number | null>(null)
+  const { counts, size, outOf, whole, at } = useMemo(() => bins(stats), [stats])
+  const height = mini ? 28 : 168
+  const top = mini ? 2 : 22
+  const bottom = mini ? 0 : 22
+  const plot = height - top - bottom
+  const peak = Math.max(...counts, 1)
+  const slot = width / counts.length
+  const bar = Math.max(1, Math.min(mini ? 10 : 24, slot - 2))
+  const mineAt = mine === null ? null : at(mine)
+  const x = (value: number) => (value / (size * counts.length)) * width
+  const radius = Math.min(mini ? 1.5 : 4, bar / 2)
+  return (
+    <div className={`dist${mini ? ' mini' : ''}`} ref={ref}>
+      {width > 0 && (
+        <svg
+          width={width}
+          height={height}
+          role="img"
+          aria-label={`Class scores out of ${fmt(outOf)}: mean ${fmt(stats.mean)}, median ${fmt(stats.median)}${mine !== null ? `, yours ${fmt(mine)}` : ''}`}
+        >
+          {!mini && (
+            <line className="axis" x1={0} x2={width} y1={top + plot + 0.5} y2={top + plot + 0.5} />
+          )}
+          {counts.map((n, i) => {
+            const h = n ? Math.max(mini ? 1 : 2, (n / peak) * plot) : 0
+            const left = i * slot + (slot - bar) / 2
+            const y = top + plot - h
+            const r = Math.min(radius, h)
+            return (
+              <g key={i}>
+                {h > 0 && (
+                  <path
+                    className={i === mineAt ? 'bar you' : 'bar'}
+                    d={`M${left} ${top + plot}V${y + r}Q${left} ${y} ${left + r} ${y}H${left + bar - r}Q${left + bar} ${y} ${left + bar} ${y + r}V${top + plot}Z`}
+                  />
+                )}
+                {!mini && (
+                  <rect
+                    className="hit"
+                    x={i * slot}
+                    y={0}
+                    width={slot}
+                    height={height}
+                    onPointerEnter={() => setHover(i)}
+                    onPointerLeave={() => setHover(null)}
+                  />
+                )}
+              </g>
+            )
+          })}
+          {!mini && (
+            <>
+              <line
+                className="mean"
+                x1={x(stats.mean + (whole ? 0.5 : 0))}
+                x2={x(stats.mean + (whole ? 0.5 : 0))}
+                y1={top - 4}
+                y2={top + plot}
+              />
+              <text
+                className="label"
+                x={x(stats.mean + (whole ? 0.5 : 0))}
+                y={top - 8}
+                textAnchor={stats.mean > outOf * 0.8 ? 'end' : 'middle'}
+              >
+                Mean {fmt(stats.mean)}
+              </text>
+              {mineAt !== null && mine !== null && (
+                <text
+                  className="label you"
+                  x={mineAt * slot + slot / 2}
+                  y={top + plot - (counts[mineAt] / peak) * plot - 6}
+                  textAnchor="middle"
+                >
+                  You
+                </text>
+              )}
+              <text className="tick" x={slot / 2} y={height - 6} textAnchor="middle">
+                0
+              </text>
+              <text className="tick" x={width - slot / 2} y={height - 6} textAnchor="middle">
+                {fmt(whole ? counts.length - 1 : outOf)}
+              </text>
+            </>
+          )}
+        </svg>
+      )}
+      {hover !== null && (
+        <div
+          className="tip"
+          style={{ left: Math.min(Math.max(hover * slot + slot / 2, 60), width - 60) }}
+        >
+          <strong>
+            {counts[hover]} {counts[hover] === 1 ? 'student' : 'students'}
+          </strong>
+          <span>
+            scored {range(hover, size, whole)}
+            {hover === mineAt ? ', like you' : ''}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const inks: Record<string, string> = {
+  red: '#d1435d',
+  blue: '#3565e0',
+  green: '#22945a',
+  black: '#1d1d1f',
+}
+const ink = (colour: string) => inks[colour.toLowerCase()] ?? colour
+
+function PageScan({
+  page,
+  annotations,
+  questions,
+  reload,
+}: {
+  page: Result['pages'][number]
+  annotations: Annotation[]
+  questions: Result['questions']
+  reload: () => void
+}) {
+  const width = page.width ?? 1275
+  const height = page.height ?? 1650
+  const strokes = annotations.filter((a) => a.kind !== 'comment')
+  const comments = annotations.filter((a) => a.kind === 'comment')
+  return (
+    <figure
+      className="scan rise"
+      id={`page-${page.id}`}
+      style={{ aspectRatio: `${width} / ${height}` }}
+    >
+      {page.url ? (
+        <img
+          src={page.url}
+          alt={`Page ${page.number}`}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={reload}
+        />
+      ) : (
+        <div className="center muted">Page {page.number} is not available</div>
+      )}
+      <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+        {strokes.map((a) =>
+          a.kind === 'box' ? (
+            <rect
+              key={a.id}
+              x={a.x}
+              y={a.y}
+              width={a.width}
+              height={a.height}
+              stroke={ink(a.colour)}
+            />
+          ) : a.kind === 'stamp' || a.kind === 'ink' ? (
+            <path key={a.id} d={a.d} stroke={ink(a.colour)} className={a.kind} />
+          ) : null,
+        )}
+      </svg>
+      {questions
+        .filter((q) => q.anchor?.pageId === page.id)
+        .map((q) => (
+          <span
+            key={q.id}
+            id={`question-${q.id}`}
+            className="anchor"
+            style={{ left: `${(q.anchor?.x ?? 0) * 100}%`, top: `${(q.anchor?.y ?? 0) * 100}%` }}
+          >
+            {q.label}
+            <b>
+              {fmt(q.points)}/{fmt(q.max)}
+            </b>
+          </span>
+        ))}
+      {comments.map(
+        (a) =>
+          a.kind === 'comment' && (
+            <div
+              key={a.id}
+              className={`note${a.x > 60 ? ' flip' : ''}`}
+              style={{ left: `${a.x}%`, top: `${a.y}%`, '--ink': ink(a.colour) } as CSSProperties}
+            >
+              <i />
+              <p>
+                {a.points !== null && (
+                  <b>{a.points > 0 ? `+${fmt(a.points)}` : fmt(a.points).replace('-', '−')}</b>
+                )}
+                {a.text}
+              </p>
+            </div>
+          ),
+      )}
+      <figcaption>Page {page.number}</figcaption>
+    </figure>
+  )
+}
+
+function ResultPage({
+  course,
+  chrome,
+  assessment,
+  id,
+}: {
+  course: Course
+  chrome: Chrome
+  assessment: Assessment
+  id: string
+}) {
+  const query = useQuery(resultQuery(id))
+  // Page links expire after a few hours. A page that fails to load fetches fresh links, once.
+  const reloaded = useRef(false)
+  const reload = () => {
+    if (reloaded.current) return
+    reloaded.current = true
+    void query.refetch()
+  }
+  useEffect(() => {
+    document.title = `${assessment.title} · ${label(course)} · DWO`
+  }, [assessment, course])
+  return (
+    <Sheet
+      course={course}
+      chrome={chrome}
+      view="crowdmark"
+      title={assessment.title}
+      learnUrl={assessment.crowdmarkUrl}
+      learnLabel="Open in Crowdmark"
+      wide
+      sub={
+        assessment.gradedAt && <span className="muted">Marked {stamp(assessment.gradedAt)}</span>
+      }
+    >
+      <Loaded query={query} label="Loading result">
+        {(r) => {
+          const byPage = new Map<string, Annotation[]>()
+          for (const a of r.annotations)
+            if (a.pageId) byPage.set(a.pageId, [...(byPage.get(a.pageId) ?? []), a])
+          return (
+            <div className="result">
+              <section className="summary rise">
+                <div className="mark">
+                  <strong>
+                    {fmt(r.score.points)}
+                    <small> / {fmt(r.score.max)}</small>
+                  </strong>
+                  {r.score.percent !== null && (
+                    <span className="percent">{fmt(r.score.percent, 1)}%</span>
+                  )}
+                  {r.score.penalty ? (
+                    <span className="muted small">
+                      After a {fmt(r.score.penalty)} point penalty (from{' '}
+                      {fmt(r.score.beforePenalty)})
+                    </span>
+                  ) : null}
+                  {r.distribution?.percentile !== null &&
+                    r.distribution?.percentile !== undefined && (
+                      <span className="badge">
+                        {ordinal(Math.round(r.distribution.percentile))} percentile
+                      </span>
+                    )}
+                </div>
+                {r.distribution ? (
+                  <div className="chart">
+                    <Distribution stats={r.distribution} mine={r.score.points} />
+                    <dl className="numbers">
+                      {(
+                        [
+                          ['Mean', r.distribution.mean],
+                          ['Median', r.distribution.median],
+                          ['Std dev', r.distribution.stdev],
+                          ['High', r.distribution.max],
+                          ['Low', r.distribution.min],
+                          ['Students', r.distribution.count],
+                        ] as const
+                      ).map(([name, value]) => (
+                        <div key={name}>
+                          <dt>{name}</dt>
+                          <dd>{fmt(value)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                ) : (
+                  <p className="muted small">The instructor did not share class results.</p>
+                )}
+              </section>
+              {r.message && (
+                <section className="message rise" style={delay(1)}>
+                  <h2>From your instructor</h2>
+                  <p>{r.message}</p>
+                </section>
+              )}
+              {r.questions.length > 0 && (
+                <section className="group rise" style={delay(2)}>
+                  <header>
+                    <h2>Questions</h2>
+                  </header>
+                  <table className="questions">
+                    <thead>
+                      <tr>
+                        <th scope="col">Question</th>
+                        <th scope="col">Score</th>
+                        <th scope="col" className="wide-only">
+                          Class
+                        </th>
+                        <th scope="col" className="num">
+                          Mean
+                        </th>
+                        <th scope="col" className="num">
+                          Rank
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.questions.map((q) => (
+                        <tr key={q.id}>
+                          <th scope="row">
+                            {q.anchor ? (
+                              <a
+                                href={`#question-${q.id}`}
+                                onClick={(e) => {
+                                  e.preventDefault()
+                                  document
+                                    .getElementById(`question-${q.id}`)
+                                    ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                                }}
+                              >
+                                {q.label}
+                                <LinkSimpleIcon size={12} />
+                              </a>
+                            ) : (
+                              q.label
+                            )}
+                          </th>
+                          <td>
+                            <span
+                              className={`pill${q.points !== null && q.max && q.points >= q.max ? ' full' : ''}`}
+                            >
+                              {fmt(q.points)} / {fmt(q.max)}
+                            </span>
+                          </td>
+                          <td className="wide-only">
+                            {q.distribution && (
+                              <Distribution stats={q.distribution} mine={q.points} mini />
+                            )}
+                          </td>
+                          <td className="num">{fmt(q.distribution?.mean)}</td>
+                          <td className="num">
+                            {q.distribution?.percentile !== null &&
+                            q.distribution?.percentile !== undefined
+                              ? ordinal(Math.round(q.distribution.percentile))
+                              : '–'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              )}
+              {r.pages.length > 0 && (
+                <section className="group pages">
+                  <header>
+                    <h2>Your paper</h2>
+                    <span className="muted">
+                      {r.pages.length} page{r.pages.length === 1 ? '' : 's'}
+                    </span>
+                    {r.crowdmarkUrl && (
+                      <a className="link" href={r.crowdmarkUrl} target="_blank" rel="noreferrer">
+                        Crowdmark
+                        <ArrowSquareOutIcon size={12} />
+                      </a>
+                    )}
+                  </header>
+                  {r.pages.map((p) => (
+                    <PageScan
+                      key={p.id}
+                      page={p}
+                      annotations={byPage.get(p.id) ?? []}
+                      questions={r.questions}
+                      reload={reload}
+                    />
+                  ))}
+                </section>
+              )}
+            </div>
+          )
+        }}
+      </Loaded>
+    </Sheet>
+  )
+}
+
+function ordinal(n: number) {
+  const rules = new Intl.PluralRules('en', { type: 'ordinal' })
+  const suffix: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
+  return `${n}${suffix[rules.select(n)]}`
+}

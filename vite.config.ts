@@ -35,7 +35,8 @@ export default defineConfig(({ command }) => {
       proxy: key
         ? {
             '/api/v1/': {
-              target: local.DWO_URL,
+              // DWO_URL in the environment points the proxy at another API, such as `pnpm api`.
+              target: process.env.DWO_URL || local.DWO_URL,
               changeOrigin: true,
               bypass(req) {
                 if (!allowedClient(req, allowedHosts) || !workspacePath(req.url ?? '')) return false

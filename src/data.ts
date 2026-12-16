@@ -1,7 +1,27 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query'
 import { createStore, get, set, delMany, keys, clear } from 'idb-keyval'
 
-export type Selection = { course?: number; file?: number; home?: true }
+// Course pages that DWO draws itself instead of sending you to LEARN.
+export const views = [
+  'announcements',
+  'grades',
+  'assignments',
+  'quizzes',
+  'discussions',
+  'calendar',
+  'people',
+  'crowdmark',
+] as const
+export type View = (typeof views)[number]
+// `item` picks one thing on a page: an announcement, assignment, quiz or discussion topic id,
+// or a Crowdmark assessment slug.
+export type Selection = {
+  course?: number
+  file?: number
+  home?: true
+  view?: View
+  item?: string | number
+}
 // The canonical place a course opens: its last file, or its home page.
 export function target(course: number): Selection {
   const file = stored(`selected-${course}`, 0)
@@ -119,7 +139,7 @@ export async function logout() {
   if (!local) notifyTabs()
   location.replace('/')
 }
-async function request(path: string) {
+export async function request(path: string) {
   if (!path.startsWith('/api/v1/')) throw Error('Invalid file path')
   const res = await fetch(path, {
     headers,
@@ -216,6 +236,7 @@ export function resource(path: string, updated?: string | null) {
   })
 }
 export const loadPdf = () => import('./Pdf')
+export const loadPages = () => import('./Pages')
 export function warm(topic?: Topic) {
   if (!topic?.fileUrl || topic.locked) return
   const file = resource(topic.fileUrl, topic.updatedAt)
@@ -237,9 +258,16 @@ function findTopic(folders: Folder[], id: number): Topic | undefined {
 }
 // A course banner rarely changes, so it is cached as one fixed version.
 export const banner = (url: string) => resource(url, 'banner')
-// Load whatever a link would show: its file, or the course home's announcements and banner.
-export function prefetch({ course, file, home }: Selection) {
+// Load whatever a link would show: its file, its page, or the course home's announcements
+// and banner.
+export function prefetch({ course, file, home, view, item }: Selection) {
   if (!course) return
+  if (view) {
+    void loadPages()
+    prefetchPage(course, view)
+    if (view === 'assignments' && item) void client.prefetchQuery(assignment(course, Number(item)))
+    return
+  }
   if (home || !file) {
     void client.prefetchQuery(announcements(course))
     const url = client
@@ -266,6 +294,302 @@ export interface Announcement {
 }
 export const announcements = (id: number) =>
   metadata<{ available: boolean; items: Announcement[] }>(`/api/v1/courses/${id}/announcements`)
+
+// Course pages. Lists are kept on disk like the content tree, so pages open at once and
+// refresh behind. The classlist, discussion posts and Crowdmark results are kept in memory
+// only: they are large, change often, or carry links that expire.
+function live<T>(path: string, staleTime = 5 * 60_000) {
+  return queryOptions({
+    queryKey: [path],
+    staleTime,
+    queryFn: async (): Promise<T> => (await request(path)).json(),
+  })
+}
+const api = (id: number) => `/api/v1/courses/${id}`
+export type Html = string | null
+export interface File {
+  id: number
+  name: string
+  size: number | null
+  url: string
+}
+
+export interface Score {
+  points: number | null
+  max: number | null
+  percent: number | null
+  weighted: number | null
+  weightedMax: number | null
+  displayed: string | null
+  comments: Html
+  updatedAt: string | null
+  releasedAt: string | null
+}
+export interface GradeItem {
+  id: number
+  name: string
+  categoryId: number | null
+  type: string | null
+  maxPoints: number | null
+  weight: number | null
+  bonus: boolean
+  excluded: boolean
+  description: Html
+  score: Score | null
+}
+export interface GradeCategory {
+  id: number
+  name: string
+  weight: number | null
+  maxPoints: number | null
+  dropHighest: number
+  dropLowest: number
+  score: Score | null
+}
+export interface Grades {
+  available: boolean
+  final: Score | null
+  categories: GradeCategory[]
+  items: GradeItem[]
+  learnUrl: string
+}
+export const grades = (id: number) => metadata<Grades>(`${api(id)}/grades`)
+
+export interface Assignment {
+  id: number
+  name: string
+  instructions: Html
+  dueDate: string | null
+  startDate: string | null
+  endDate: string | null
+  hidden: boolean
+  maxScore: number | null
+  group: boolean
+  attachments: File[]
+  links: { id: number; name: string; url: string }[]
+  learnUrl: string
+}
+export interface Submission {
+  entity: { id: number; type: string; name: string | null }
+  status: number | null
+  completedAt: string | null
+  feedback: {
+    score: number | null
+    graded: boolean | null
+    symbol: string | null
+    html: Html
+    files: File[]
+  } | null
+  submissions: {
+    id: number
+    submittedAt: string | null
+    submittedBy: string | null
+    comment: Html
+    late: boolean | null
+    files: File[]
+  }[]
+}
+export const assignments = (id: number) =>
+  metadata<{ available: boolean; items: Assignment[] }>(`${api(id)}/assignments`)
+export const assignment = (id: number, item: number) =>
+  live<Assignment & { submissions: Submission[] }>(`${api(id)}/assignments/${item}`)
+
+export interface Quiz {
+  id: number
+  name: string
+  description: Html
+  instructions: Html
+  active: boolean
+  startDate: string | null
+  endDate: string | null
+  dueDate: string | null
+  timeLimitMinutes: number | null
+  attemptsAllowed: number | null
+  learnUrl: string
+}
+export const quizzes = (id: number) =>
+  metadata<{ available: boolean; items: Quiz[] }>(`${api(id)}/quizzes`)
+
+export interface CalendarEvent {
+  id: number
+  title: string
+  description: Html
+  start: string | null
+  end: string | null
+  allDay: boolean
+  location: string | null
+  kind: string
+  entity: { type: string; id: number | null; learnUrl: string | null } | null
+  learnUrl: string | null
+}
+export const calendar = (id: number) =>
+  metadata<{ available: boolean; items: CalendarEvent[] }>(`${api(id)}/calendar`)
+
+export interface Forum {
+  id: number
+  name: string
+  description: Html
+  locked: boolean
+  hidden: boolean
+  topics: {
+    id: number
+    name: string
+    description: Html
+    locked: boolean
+    hidden: boolean
+    startDate: string | null
+    endDate: string | null
+    unreadPosts: number | null
+    learnUrl: string
+  }[]
+}
+export interface Post {
+  id: number
+  threadId: number | null
+  parentId: number | null
+  subject: string | null
+  html: Html
+  author: string | null
+  anonymous: boolean
+  deleted: boolean
+  postedAt: string | null
+  editedAt: string | null
+}
+export const discussions = (id: number) =>
+  metadata<{ available: boolean; items: Forum[] }>(`${api(id)}/discussions`)
+export const posts = (id: number, forum: number, topic: number) =>
+  live<{ items: Post[] }>(`${api(id)}/discussions/${forum}/topics/${topic}/posts`, 60_000)
+
+export interface Person {
+  id: number
+  name: string
+  firstName: string | null
+  lastName: string | null
+  email: string | null
+  role: string | null
+  pronouns: string | null
+}
+export const people = (id: number) =>
+  live<{ available: boolean; items: Person[] }>(`${api(id)}/people`, 30 * 60_000)
+
+export interface CrowdmarkCourse {
+  id: string
+  name: string
+  assessmentCount: number
+  archived: boolean
+  learnCourseId: number | null
+  crowdmarkUrl: string
+}
+export interface Assessment {
+  id: string
+  slug: string | null
+  title: string
+  kind: 'test' | 'assignment' | 'other'
+  status: 'graded' | 'submitted' | 'missing' | 'open' | 'pending'
+  percent: number | null
+  due: string | null
+  submittedAt: string | null
+  gradedAt: string | null
+  locked: boolean
+  resultId: string | null
+  crowdmarkUrl: string | null
+}
+export interface Stats {
+  scores: number[]
+  outOf: number | null
+  count: number
+  mean: number
+  median: number
+  stdev: number
+  min: number
+  max: number
+  percentile: number | null
+}
+export type Annotation = {
+  id: string
+  pageId: string | null
+  questionId: string | null
+  colour: string
+  points: number | null
+} & (
+  | { kind: 'comment'; x: number; y: number; text: string }
+  | { kind: 'stamp' | 'ink'; d: string }
+  | { kind: 'box'; x: number; y: number; width: number; height: number }
+)
+export interface Result {
+  id: string
+  slug: string | null
+  title: string
+  kind: Assessment['kind']
+  course: { id: string; name: string } | null
+  message: string | null
+  score: {
+    points: number | null
+    max: number | null
+    percent: number | null
+    penalty: number | null
+    beforePenalty: number | null
+  }
+  gradedAt: string | null
+  submittedAt: string | null
+  due: string | null
+  distribution: Stats | null
+  questions: {
+    id: string
+    label: string
+    sequence: number
+    points: number | null
+    max: number | null
+    anchor: { pageId: string; x: number; y: number } | null
+    distribution: Stats | null
+  }[]
+  pages: {
+    id: string
+    number: number
+    width: number | null
+    height: number | null
+    url: string | null
+  }[]
+  annotations: Annotation[]
+  crowdmarkUrl: string | null
+}
+// A course you linked by hand, for when DWO cannot match it by code and term.
+export const crowdmarkChoice = (id: number) => stored<string | null>(`crowdmark-${id}`, null)
+export const crowdmarkCourses = () =>
+  metadata<{ items: CrowdmarkCourse[] }>('/api/v1/crowdmark/courses')
+// A chosen course answers without `available`; a matched one says whether there was a match.
+export type CrowdmarkList = {
+  available?: boolean
+  course: CrowdmarkCourse | null
+  items: Assessment[]
+}
+export const crowdmark = (id: number) => {
+  const slug = crowdmarkChoice(id)
+  return metadata<CrowdmarkList>(
+    slug ? `/api/v1/crowdmark/courses/${encodeURIComponent(slug)}` : `${api(id)}/crowdmark`,
+  )
+}
+// Page images are signed links that expire after a few hours, so results stay in memory.
+export const result = (uuid: string) =>
+  live<Result>(`/api/v1/crowdmark/results/${encodeURIComponent(uuid)}`, 30 * 60_000)
+
+// Load a course page ahead, so following a link to it shows it at once.
+function prefetchPage(id: number, view: View) {
+  const queries = {
+    announcements,
+    grades,
+    assignments,
+    quizzes,
+    calendar,
+    discussions,
+    people,
+    crowdmark,
+  } as const
+  // Each query has its own data type; prefetching needs none of them.
+  void client.prefetchQuery(
+    queries[view](id) as unknown as Parameters<typeof client.prefetchQuery>[0],
+  )
+}
 
 export async function download(path: string, name: string) {
   const blob = await client.fetchQuery(resource(path))

@@ -11,7 +11,7 @@ import {
 } from '@phosphor-icons/react'
 import { QueryClientProvider, useQueries, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
-import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   applyTheme,
@@ -37,8 +37,12 @@ import {
   type SignInResult,
   target,
   type Theme,
+  views,
+  loadPages,
 } from './data'
 import Home from './Home'
+import { connect } from './links'
+import { pages } from './nav'
 import { type Pin, Tree } from './Tree'
 import { type Chrome, Failure, FileIcon, Loading, To } from './ui'
 import Viewer from './Viewer'
@@ -46,12 +50,25 @@ import '@fontsource-variable/inter/opsz.css'
 import './style.css'
 
 applyTheme()
+// Course pages load on first use, and ahead of it when a link to one is pointed at.
+const Page = lazy(loadPages)
 const root = createRootRoute({
-  validateSearch: (params): Selection => ({
-    course: Number(params.course) || undefined,
-    file: Number(params.file) || undefined,
-    home: params.home ? true : undefined,
-  }),
+  validateSearch: (params): Selection => {
+    const view = views.find((v) => v === params.view)
+    const item =
+      typeof params.item === 'number' && Number.isSafeInteger(params.item)
+        ? params.item
+        : typeof params.item === 'string' && /^[a-z0-9][a-z0-9-]{0,119}$/.test(params.item)
+          ? params.item
+          : undefined
+    return {
+      course: Number(params.course) || undefined,
+      file: view ? undefined : Number(params.file) || undefined,
+      home: !view && params.home ? true : undefined,
+      view,
+      item: view ? item : undefined,
+    }
+  },
   component: App,
 })
 const router = createRouter({ routeTree: root })
@@ -63,6 +80,10 @@ declare module '@tanstack/react-router' {
 function go(search: Selection, replace = false) {
   void router.navigate({ to: '/', search, replace })
 }
+connect(
+  (search) => router.buildLocation({ to: '/', search }).href,
+  (search) => go(search),
+)
 const narrow = () => matchMedia('(max-width: 760px)').matches
 function SignIn() {
   const [message, setMessage] = useState('')
@@ -461,12 +482,13 @@ function Workspace({ available }: { available: Course[] }) {
     [current, modules],
   )
   // A course opens on its last file, or on its home page when there is none.
-  const id = params.home ? 0 : (params.file ?? stored(`selected-${current?.id}`, 0))
+  const view = params.view
+  const id = params.home || view ? 0 : (params.file ?? stored(`selected-${current?.id}`, 0))
   const selected = id ? entries.find((e) => e.topic.id === id) : undefined
-  const home = !selected && (!id || !!modules)
+  const home = !view && !selected && (!id || !!modules)
   // Every view has a full URL, so back, forward and new tabs show exactly the same thing.
   useEffect(() => {
-    if (current && (params.course !== current.id || (!params.file && !params.home)))
+    if (current && (params.course !== current.id || (!params.file && !params.home && !params.view)))
       go(target(current.id), true)
   }, [current, params])
   const [open, setOpen] = useState<number[]>([])
@@ -607,6 +629,20 @@ function Workspace({ available }: { available: Course[] }) {
                 <HouseIcon size={15} />
                 <span>Course home</span>
               </To>
+              <nav className="navPages" aria-label="Course pages">
+                {pages.map(([name, title, Icon]) => (
+                  <To
+                    key={name}
+                    search={{ course: current.id, view: name }}
+                    after={after}
+                    className="row"
+                    aria-current={view === name ? 'page' : undefined}
+                  >
+                    <Icon size={15} />
+                    <span>{title}</span>
+                  </To>
+                ))}
+              </nav>
               <div className="tree">
                 <Tree
                   folders={modules ?? []}
@@ -629,7 +665,17 @@ function Workspace({ available }: { available: Course[] }) {
             </aside>
           </>
         )}
-        {home ? (
+        {view ? (
+          <Suspense fallback={<Loading label="Loading…" />}>
+            <Page
+              key={`${current.id}-${view}`}
+              course={current}
+              view={view}
+              item={params.item}
+              chrome={chrome}
+            />
+          </Suspense>
+        ) : home ? (
           <Home key={current.id} course={current} entries={entries} chrome={chrome} after={after} />
         ) : (
           <Viewer course={current.id} entry={selected} tree={tree} chrome={chrome} />

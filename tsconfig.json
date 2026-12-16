@@ -1,15 +1,20 @@
 {
+  // Server code (api, lib, worker, scripts, tests). Node 24 runs these files directly and
+  // Vercel compiles api/*.ts with this config, rewriting the .ts import specifiers to .js.
+  // The web app has its own config in src/tsconfig.json.
   "compilerOptions": {
-    "target": "ES2023",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "jsx": "react-jsx",
+    "target": "ES2024",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "types": ["vite/client", "node"]
+    "types": ["node"]
   },
-  "include": ["src", "test/dev-access.test.ts", "vite.config.ts"]
+  "include": ["api", "lib", "worker", "scripts", "test", "dev-access.ts", "vite.config.ts"]
 }

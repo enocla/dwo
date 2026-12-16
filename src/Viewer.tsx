@@ -20,14 +20,19 @@ function useUrl(blob?: Blob) {
 // Course pages are authored for a white page, so they stay light in dark mode, like PDFs.
 const pageStyle =
   '<style>body{font:16px/1.65 "Inter Variable",system-ui,sans-serif;color:#0b2833;background:#fff;padding:3% 6%;overflow-wrap:anywhere}h1,h2,h3{font-weight:600;letter-spacing:-0.01em}table{border-collapse:collapse}th,td{border:1px solid #d7dbdd;padding:8px}img{max-width:100%;height:auto}a{color:#016a71}</style>'
-function Html({ blob, topic }: { blob: Blob; topic: Topic }) {
+function Html({ blob, topic, course }: { blob: Blob; topic: Topic; course: number }) {
   const [html, setHtml] = useState('')
   useEffect(() => {
     let disposed = false
     const urls: string[] = []
     void blob
       .text()
-      .then((source) => cleanHtml(source, topic.url ?? topic.learnUrl, (url) => urls.push(url)))
+      .then((source) =>
+        cleanHtml(source, topic.url ?? topic.learnUrl, (url) => urls.push(url), {
+          course,
+          frame: true,
+        }),
+      )
       .then((body) => {
         if (!disposed) setHtml(`<!doctype html><meta charset="utf-8">${pageStyle}${body}`)
       })
@@ -35,7 +40,7 @@ function Html({ blob, topic }: { blob: Blob; topic: Topic }) {
       disposed = true
       for (const url of urls) URL.revokeObjectURL(url)
     }
-  }, [blob, topic])
+  }, [blob, topic, course])
   return html ? (
     <iframe
       title={topic.title}
@@ -46,7 +51,17 @@ function Html({ blob, topic }: { blob: Blob; topic: Topic }) {
     loading
   )
 }
-function File({ topic, blob, url }: { topic: Topic; blob: Blob; url: string }) {
+function File({
+  topic,
+  blob,
+  url,
+  course,
+}: {
+  topic: Topic
+  blob: Blob
+  url: string
+  course: number
+}) {
   const [text, setText] = useState('')
   const isText = blob.type.startsWith('text/') && !blob.type.includes('html')
   useEffect(() => {
@@ -63,7 +78,7 @@ function File({ topic, blob, url }: { topic: Topic; blob: Blob; url: string }) {
       </Suspense>
     )
   if (blob.type.includes('html') || /\.html?$/i.test(topic.fileName ?? ''))
-    return <Html blob={blob} topic={topic} />
+    return <Html blob={blob} topic={topic} course={course} />
   if (isText) return <pre>{text}</pre>
   if (blob.type.startsWith('image/')) return <img className="picture" src={url} alt={topic.title} />
   if (blob.type.startsWith('video/'))
@@ -162,7 +177,7 @@ export default function Viewer({
           <Failure error={file.error} retry={file.refetch} />
         ) : file.data ? (
           <ToolSlot.Provider value={slot}>
-            <File topic={topic} blob={file.data} url={url} />
+            <File topic={topic} blob={file.data} url={url} course={course} />
           </ToolSlot.Provider>
         ) : (
           loading

@@ -7,17 +7,18 @@
   },
   "scripts": {
     "test": "node --test",
-    "browser": "node scripts/browser.js",
-    "pages": "node scripts/pages.js",
-    "agent": "node scripts/agent.js",
-    "bridge": "node scripts/bridge.js",
-    "approve": "node --env-file-if-exists=.env.local scripts/approve.js",
-    "api": "node scripts/api.js",
+    "browser": "node scripts/browser.ts",
+    "pages": "node scripts/pages.ts",
+    "agent": "node scripts/agent.ts",
+    "bridge": "node scripts/bridge.ts",
+    "approve": "node --env-file-if-exists=.env.local scripts/approve.ts",
+    "api": "node scripts/api.ts",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "lint": "biome lint src test/dev-access.test.ts dev-access.ts vite.config.ts && tsc --noEmit",
-    "format": "biome format --write src test/dev-access.test.ts dev-access.ts vite.config.ts index.html",
-    "format:check": "biome format src test/dev-access.test.ts dev-access.ts vite.config.ts index.html"
+    "build": "tsc -p . && tsc -p src && vite build",
+    "lint": "biome lint && pnpm --silent typecheck",
+    "format": "biome format --write",
+    "format:check": "biome format",
+    "typecheck": "tsc -p . && tsc -p src"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -39,6 +40,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/sanitize-html": "2.16.0",
     "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^7.0.2",
     "vite": "8.4.3"

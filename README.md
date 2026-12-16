@@ -8,11 +8,11 @@ Use Node 24 and pnpm 12.9.0. Run `pnpm install --frozen-lockfile` and `pnpm dev`
 
 The dev server reads `agent.env.local` and supplies the API key server-side for course trees and files. Keyless access works over loopback, from the tailnet on `tailscale0`, and from the directly connected Wi-Fi subnet on `wlo1`. Anyone on those networks who can reach the dev server can read your course files. Only use `--host` on trusted networks. Wi-Fi uses plain HTTP. On Vercel, enter DWO_API_KEY once per browser profile. The server issues a Secure, HttpOnly cookie for workspace reads and renews its 400-day lifetime when the app opens. Use **+ → Sign out and clear cache** to forget this browser. Clearing site data or rotating DWO_API_KEY also ends access.
 
-The **+** button selects visible course tabs. **Cmd+K** or **Ctrl+K** searches topic titles, filenames, folders and course names across current enrollments. Use the arrow keys and Enter to open a result. Course home shows the course's announcements, quick links to LEARN tools and course links, and recently updated files. A course opens on its last file, or on its home page. In a PDF, a trackpad pinch zooms the document only, and the list button opens its table of contents (the PDF outline, or page thumbnails when it has none). The theme follows the system, or set it from the **+** menu. Every view has its own URL, so back and forward work and Cmd/Ctrl-click opens a file, course or result in a new tab. The PDF controls sit in the bar above the document. Focus mode (the corners button, Esc to leave) hides the course tabs and sidebar.
+The **+** button selects visible course tabs. **Cmd+K** or **Ctrl+K** searches topic titles, filenames, folders and course names across current enrollments. Use the arrow keys and Enter to open a result. Course home shows the course's announcements, quick links to the course pages and course links, and recently updated files. The sidebar opens the course pages DWO draws itself, so LEARN is only needed to submit work, write quizzes or post: announcements, grades (with a running total from graded work), assignments with your submissions and feedback, quizzes, discussions, the calendar, the classlist and Crowdmark. The Crowdmark page lists your assessments and opens each marked paper with your score, the class distribution and your percentile, per-question scores and class results, and the scanned pages with the grader's comments, stamps and ink. Grade items that share a name with a Crowdmark assessment link to their paper. DWO matches a LEARN course to its Crowdmark course by course code and term; pick another with **Not this course?**. Links in announcements, course pages and assignment text that point at a LEARN or Crowdmark page DWO shows (including LEARN quickLinks) open that page in DWO instead. A course opens on its last file, or on its home page. In a PDF, a trackpad pinch zooms the document only, and the list button opens its table of contents (the PDF outline, or page thumbnails when it has none). The theme follows the system, or set it from the **+** menu. Every view has its own URL, so back and forward work and Cmd/Ctrl-click opens a file, course or result in a new tab. The PDF controls sit in the bar above the document. Focus mode (the corners button, Esc to leave) hides the course tabs and sidebar.
 
 TanStack Query refreshes stale course metadata after five minutes on mount or focus. The workspace prefetches neighboring files, hovered items and highlighted results. Versioned files stay in IndexedDB for up to seven days, with a 1gb budget. Files without revision timestamps expire after ten minutes. Course trees and reading positions persist in local storage. Use a trusted browser profile and clear local data from the **+** menu before leaving a shared device.
 
-Run `pnpm lint` for Biome and TypeScript checks, `pnpm format` to format the web app, `pnpm format:check` to verify formatting, and `pnpm build` for the production bundle.
+The API, worker and scripts are TypeScript that Node 24 runs directly, so imports name `.ts` files and use only erasable syntax. Run `pnpm lint` for Biome and TypeScript checks (`pnpm typecheck` alone), `pnpm format` to format the project, `pnpm format:check` to verify formatting, and `pnpm build` for the production bundle.
 
 ## Agent commands
 
@@ -55,13 +55,13 @@ Let the sandbox time out normally or use `pnpm dlx vercel sandbox stop dwo-brows
 
 Send the agent key in `X-API-Key` or `Authorization: Bearer <key>`. Query-string keys are ignored. Send request bodies as JSON.
 
-| Request | Behavior |
-| --- | --- |
-| `POST /api/session` with `{}` | Start or resume and reconnect a previously authorized profile when needed. |
-| `GET /api/session` | Check status without starting the VM or submitting credentials. |
-| `POST /api/page` | Read a page using `{"site":"learn","format":"aria"}`, `{"site":"crowdmark"}` or `{"url":"https://learn.uwaterloo.ca/d2l/home"}`. |
-| `POST /api/session` with `{"login":true}` | Request an explicit login if idle. Use `pnpm approve` for the owner viewer. |
-| `DELETE /api/session` | Delete the hosted browser and its stored profile. |
+| Request                                   | Behavior                                                                                                                         |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/session` with `{}`             | Start or resume and reconnect a previously authorized profile when needed.                                                       |
+| `GET /api/session`                        | Check status without starting the VM or submitting credentials.                                                                  |
+| `POST /api/page`                          | Read a page using `{"site":"learn","format":"aria"}`, `{"site":"crowdmark"}` or `{"url":"https://learn.uwaterloo.ca/d2l/home"}`. |
+| `POST /api/session` with `{"login":true}` | Request an explicit login if idle. Use `pnpm approve` for the owner viewer.                                                      |
+| `DELETE /api/session`                     | Delete the hosted browser and its stored profile.                                                                                |
 
 Poll the session during startup. The read-only boolean `approved` is true once the hosted browser reaches the signed-in LEARN home. Wait for `status: ready` and `source: vercel` for both sites. With `crowdmark_sign_in_required`, LEARN may still be available. The API rejects supplied approval fields.
 
@@ -77,37 +77,44 @@ Sessions are automatic. When no cookie is stored, or LEARN rejects it, the first
 
 Authenticate as above (`X-API-Key`). Errors are `{"error":{"code","message","retryAfter?"}}`. Lists are `{"items":[...]}`. A course tool that is turned off returns `{"available":false,"items":[]}` instead of an error. HTML fields are sanitized. LEARN-hosted images and files in them point at `/api/v1/files`. Other LEARN links are absolute. Every object has a `learnUrl`. Files stream through unchanged. PDFs and images open inline, `?download=1` forces a download, and HTML or SVG course files are always downloads.
 
-| Route | Returns |
-| --- | --- |
-| `GET /session` · `POST /session/refresh` · `DELETE /session` | Session status, force a new sign-in, forget the stored cookie |
-| `GET /me` | Signed-in user |
-| `GET /courses[?current=true]` | Enrollments with semester, dates and role |
-| `GET /courses/:ou` | Course details, unread counts, progress |
-| `GET /courses/:ou/image` | The course banner image, at the largest size LEARN has |
-| `GET /courses/:ou/announcements[/:id]` | Announcements, attachments at `.../:id/attachments/:file` |
-| `GET /courses/:ou/content` | Module and topic tree. File topics have a `fileUrl` |
-| `GET /courses/:ou/content/topics/:id[/file]` | Topic metadata or the file itself |
-| `GET /courses/:ou/content/archive[?module=:id]` | Streamed ZIP of every file in the course or module |
-| `GET /courses/:ou/grades` | Items and categories with scores, weights, comments and the final grade |
-| `GET /courses/:ou/assignments[/:id]` | Dropbox folders. Detail includes your submissions and feedback with file links |
-| `GET /courses/:ou/quizzes` | Quizzes with dates, limits and attempts |
-| `GET /courses/:ou/calendar[?from&to]` | Events (default one week back to 60 days ahead) |
-| `GET /courses/:ou/discussions` · `.../discussions/:forum/topics/:topic/posts` | Forums, topics, posts |
-| `GET /courses/:ou/people[?role=instructor]` | Classlist |
-| `GET /notifications[?category=updates,alerts,messages]` | The navbar alerts (newest few per category, as LEARN renders them) |
-| `GET /announcements[?since&limit]` · `/calendar[?from&to]` · `/upcoming[?days=14]` | Across current courses (`?courses=1,2` to choose) |
-| `GET /files?url=/content/...` | LEARN file proxy for links inside HTML |
-| `GET /raw/d2l/api/(le\|lp)/...` | Read-only passthrough to any Valence GET |
+| Route                                                                              | Returns                                                                         |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `GET /session` · `POST /session/refresh` · `DELETE /session`                       | Session status, force a new sign-in, forget the stored cookie                   |
+| `GET /me`                                                                          | Signed-in user                                                                  |
+| `GET /courses[?current=true]`                                                      | Enrollments with semester, dates and role                                       |
+| `GET /courses/:ou`                                                                 | Course details, unread counts, progress                                         |
+| `GET /courses/:ou/image`                                                           | The course banner image, at the largest size LEARN has                          |
+| `GET /courses/:ou/announcements[/:id]`                                             | Announcements, attachments at `.../:id/attachments/:file`                       |
+| `GET /courses/:ou/content`                                                         | Module and topic tree. File topics have a `fileUrl`                             |
+| `GET /courses/:ou/content/topics/:id[/file]`                                       | Topic metadata or the file itself                                               |
+| `GET /courses/:ou/content/archive[?module=:id]`                                    | Streamed ZIP of every file in the course or module                              |
+| `GET /courses/:ou/grades`                                                          | Items and categories with scores, weights, comments and the final grade         |
+| `GET /courses/:ou/assignments[/:id]`                                               | Dropbox folders. Detail includes your submissions and feedback with file links  |
+| `GET /courses/:ou/quizzes`                                                         | Quizzes with dates, limits and attempts                                         |
+| `GET /courses/:ou/calendar[?from&to]`                                              | Events (default one week back to 60 days ahead)                                 |
+| `GET /courses/:ou/discussions` · `.../discussions/:forum/topics/:topic/posts`      | Forums, topics, posts                                                           |
+| `GET /courses/:ou/people[?role=instructor]`                                        | Classlist                                                                       |
+| `GET /notifications[?category=updates,alerts,messages]`                            | The navbar alerts (newest few per category, as LEARN renders them)              |
+| `GET /announcements[?since&limit]` · `/calendar[?from&to]` · `/upcoming[?days=14]` | Across current courses (`?courses=1,2` to choose)                               |
+| `GET /courses/:ou/links?url=/d2l/common/dialogs/quickLink/...`                     | Where a quickLink in this course leads (`{"url"}`, or `null`)                   |
+| `GET /courses/:ou/crowdmark`                                                       | The matched Crowdmark course and its assessments (`available:false` if none)    |
+| `GET /crowdmark/courses` · `/crowdmark/courses/:slug`                              | Crowdmark courses with their LEARN `learnCourseId`, or one course's assessments |
+| `GET /crowdmark/results/:uuid`                                                     | A marked paper: score, class distribution, questions, pages and annotations     |
+| `GET /crowdmark/session` · `DELETE /crowdmark/session`                             | Crowdmark session status, forget the stored cookie                              |
+| `GET /files?url=/content/...`                                                      | LEARN file proxy for links inside HTML                                          |
+| `GET /raw/d2l/api/(le\|lp)/...`                                                    | Read-only passthrough to any Valence GET                                        |
 
 ```sh
 pnpm --silent agent get '/upcoming?days=7'
 pnpm api   # local server on 127.0.0.1:8787 that signs in with .dwo/profile
 ```
 
+Crowdmark signs in through its "Sign in with LEARN" link using the stored LEARN session, with plain HTTP requests and no browser, so it never prompts for Duo. Its session cookie is stored encrypted next to LEARN's and renewed the same way when Crowdmark rejects it. Results answer `404` until the instructor sends marks. Page images are signed links that expire after a few hours, so the workspace keeps results in memory only and fetches fresh links when one fails.
+
 Reading notifications goes through the same call LEARN's bell uses and may mark them as seen. Downloading a topic through the API does not mark it as viewed. The endpoint map from the original investigation is in [docs/learn-api.md](docs/learn-api.md).
 
 ## Project configuration
 
-Run `pnpm test` and deploy with `pnpm dlx vercel deploy --prod`. Production uses Vercel project OIDC, Vercel Sandbox and the secrets `EMAIL`, `PASSWORD` and `DWO_API_KEY`. The LEARN API also uses the Upstash Redis store `connexion-redis` (shared with the connexion project, free plan), connected to production. It provides `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Keys are prefixed `dwo:learn:`. `DWO_SESSION_KEY` optionally overrides the derived encryption key. Use at least 32 random bytes for the agent key. The optional local bridge is disabled by default. It requires explicit `DWO_ENABLE_BRIDGE=1` and an independent `DWO_BRIDGE_KEY`. It cannot grant hosted approval.
+Run `pnpm test` and deploy with `pnpm dlx vercel deploy --prod`. Production uses Vercel project OIDC, Vercel Sandbox and the secrets `EMAIL`, `PASSWORD` and `DWO_API_KEY`. The LEARN API also uses the Upstash Redis store `connexion-redis` (shared with the connexion project, free plan), connected to production. It provides `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Keys are prefixed `dwo:learn:` and `dwo:crowdmark:`. `DWO_SESSION_KEY` optionally overrides the derived encryption key. Use at least 32 random bytes for the agent key. The optional local bridge is disabled by default. It requires explicit `DWO_ENABLE_BRIDGE=1` and an independent `DWO_BRIDGE_KEY`. It cannot grant hosted approval.
 
 Sandbox compute, snapshots and API requests count toward project usage. Keep the project, API key and profile private. Anyone with the agent key can read authorized course content and request a sign-in.
