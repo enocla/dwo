@@ -54,6 +54,7 @@
   --fast: 120ms;
   --med: 220ms;
   --slow: 380ms;
+  --drawer: 300ms;
   --stagger: 45ms;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -61,6 +62,7 @@
     --fast: 0ms;
     --med: 0ms;
     --slow: 0ms;
+    --drawer: 0ms;
     --stagger: 0ms;
   }
 }
@@ -413,6 +415,9 @@ kbd {
   gap: 8px;
   padding: 0 8px 0 16px;
   border-bottom: 1px solid var(--hairline-soft);
+}
+.rail.closed {
+  display: none;
 }
 .rail .bar {
   border: 0;
@@ -1589,16 +1594,40 @@ dialog footer kbd {
     left: 0;
     z-index: 10;
   }
+  /* The sidebar is a drawer: it slides in from the edge over a fading scrim, and back out.
+     Visibility flips at the end of a close so the hidden drawer cannot be tapped or focused. */
   .shade {
     display: block;
     width: 100%;
     background: var(--scrim);
-    animation: fade var(--med) var(--ease);
+    transition:
+      opacity var(--drawer) var(--ease),
+      visibility 0s;
+  }
+  .shade.closed {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--drawer) var(--ease),
+      visibility 0s var(--drawer);
   }
   .rail {
     width: min(320px, 88vw);
     box-shadow: var(--shadow-3);
-    animation: slide var(--med) var(--ease);
+    transition:
+      transform var(--drawer) var(--ease),
+      box-shadow var(--drawer) var(--ease),
+      visibility 0s;
+  }
+  .rail.closed {
+    display: flex;
+    transform: translateX(-100%);
+    box-shadow: none;
+    visibility: hidden;
+    transition:
+      transform var(--drawer) var(--ease),
+      box-shadow var(--drawer) var(--ease),
+      visibility 0s var(--drawer);
   }
   .bar {
     padding: 0 6px;

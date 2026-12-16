@@ -7,7 +7,6 @@ import {
   HourglassIcon,
   LinkSimpleIcon,
   LockSimpleIcon,
-  MarkerCircleIcon,
   PaperclipIcon,
   PushPinIcon,
   RepeatIcon,
@@ -15,6 +14,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import Crowdmark from './Crowdmark'
+import { CrowdmarkIcon } from './CrowdmarkIcon'
 import { delay, Files, fmt, future, Loaded, matches, Meter, Search, Sheet, stamp } from './sheet'
 import {
   type Announcement,
@@ -200,7 +200,7 @@ function GradeRow({ item, course, paper }: { item: GradeItem; course: number; pa
               title="Marked paper on Crowdmark"
               search={{ course, view: 'crowdmark', item: paper }}
             >
-              <MarkerCircleIcon size={13} />
+              <CrowdmarkIcon size={13} />
               Paper
             </To>
           )}

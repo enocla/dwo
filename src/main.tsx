@@ -4,7 +4,6 @@ import {
   ArrowUpIcon,
   DotsSixVerticalIcon,
   HouseIcon,
-  MarkerCircleIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   SidebarSimpleIcon,
@@ -41,6 +40,7 @@ import {
   views,
   loadPages,
 } from './data'
+import { CrowdmarkIcon } from './CrowdmarkIcon'
 import Home from './Home'
 import { connect } from './links'
 import { type Pin, Tree } from './Tree'
@@ -590,15 +590,17 @@ function Workspace({ available }: { available: Course[] }) {
         </header>
       )}
       <main className={focus ? 'workspace focus' : 'workspace'}>
-        {!hidden && !focus && (
+        {!focus && (
           <>
+            {/* Both stay mounted while hidden so the phone drawer can slide out as well as in. */}
             <button
               aria-label="Dismiss sidebar"
               type="button"
-              className="shade"
+              className={hidden ? 'shade closed' : 'shade'}
+              inert={hidden}
               onClick={() => setHidden(true)}
             />
-            <aside className="rail">
+            <aside className={hidden ? 'rail closed' : 'rail'} inert={hidden}>
               <div className="bar">
                 <strong>{label(current)}</strong>
                 <div className="actions">
@@ -635,7 +637,7 @@ function Workspace({ available }: { available: Course[] }) {
                 className="row homeLink"
                 aria-current={view === 'crowdmark' ? 'page' : undefined}
               >
-                <MarkerCircleIcon size={15} />
+                <CrowdmarkIcon size={15} />
                 <span>Crowdmark</span>
               </To>
               <div className="tree">
