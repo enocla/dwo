@@ -2270,17 +2270,21 @@ a.event:hover {
   justify-items: start;
   gap: 6px;
 }
-.mark > strong {
+.mark .big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.mark .big strong {
   font: 500 48px / 52px var(--display);
   font-variant-numeric: tabular-nums;
 }
-.mark > strong small {
-  font-size: 22px;
+.mark .big strong small,
+.mark .big span {
+  font: 500 22px / 28px var(--display);
+  font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
-}
-.mark .percent {
-  font: 500 20px / 26px var(--display);
-  color: var(--accent);
 }
 .chart {
   min-width: 0;
@@ -2302,61 +2306,84 @@ a.event:hover {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.dist {
-  position: relative;
-  width: 100%;
+.boxes,
+.boxKey {
+  --box-fill: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  --box-stroke: color-mix(in srgb, var(--ink) 55%, var(--surface));
+  --box-mean: light-dark(#c2410c, #fb923c);
+  --box-halo: var(--surface);
+  color: var(--ink-subtle);
+  font-size: 11px;
 }
-.dist svg {
-  display: block;
-  overflow: visible;
+/* Scores past the whiskers are faint filled dots; students on the same score stack darker.
+   TanStack Charts keys the box mark's outlier group "…:outlier". */
+.boxes [data-ts-key$=":outlier"] circle {
+  fill: var(--box-stroke);
+  stroke: none;
+  opacity: 0.3;
 }
-.dist .bar {
-  fill: color-mix(in srgb, var(--ink-subtle) 45%, var(--surface));
+.boxPanel {
+  margin: 0 0 12px;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--hairline-soft);
+  border-radius: 10px;
+  background: var(--surface);
 }
-.dist .bar.you {
-  fill: var(--accent);
+.boxPanel.loading {
+  background: color-mix(in srgb, var(--surface), var(--ink) 3%);
 }
-.dist .axis {
-  stroke: var(--hairline);
-  stroke-width: 1;
-}
-.dist .mean {
-  stroke: var(--ink-muted);
-  stroke-width: 1.5;
-  stroke-dasharray: 6 4;
-}
-.dist .hit {
-  fill: transparent;
-}
-.dist text {
-  font: 500 11px var(--sans);
-  fill: var(--ink-muted);
-}
-.dist text.you {
-  fill: var(--accent);
-  font-weight: 600;
-}
-.dist text.tick {
-  fill: var(--ink-subtle);
-}
-.dist.mini {
-  width: 140px;
-}
-.tip {
-  position: absolute;
-  top: -8px;
-  transform: translate(-50%, -100%);
-  display: grid;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--primary);
-  color: var(--on-primary);
+.boxPanel .boxes {
+  color: var(--ink-muted);
   font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: var(--shadow-3);
 }
+.boxKey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  color: var(--ink-muted);
+}
+.boxKey span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.boxKey i {
+  display: inline-block;
+}
+.boxKey .you {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.boxKey .mean {
+  width: 2px;
+  height: 12px;
+  background: var(--box-mean);
+}
+.boxKey .box {
+  width: 18px;
+  height: 10px;
+  border: 1px solid var(--box-stroke);
+  background: linear-gradient(
+      90deg,
+      transparent calc(50% - 0.5px),
+      var(--box-stroke) calc(50% - 0.5px) calc(50% + 0.5px),
+      transparent calc(50% + 0.5px)
+    )
+    var(--box-fill);
+}
+.ts-chart-tooltip {
+  --ts-chart-tooltip-background: var(--surface);
+  --ts-chart-tooltip-color: var(--ink);
+  --ts-chart-tooltip-border: 1px solid var(--hairline);
+  --ts-chart-tooltip-border-radius: 8px;
+  --ts-chart-tooltip-shadow: var(--shadow-3);
+  --ts-chart-tooltip-font: 12px / 18px var(--sans);
+  white-space: pre-line;
+}
+
 .message {
   overflow-wrap: anywhere;
   margin-top: 16px;

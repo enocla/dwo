@@ -1,6 +1,7 @@
 import { ArrowSquareOutIcon, CheckCircleIcon, LinkSimpleIcon } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
-import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
+import { BoxKey, type BoxRow, Boxes } from './Boxes'
 import {
   type Annotation,
   type Assessment,
@@ -12,7 +13,6 @@ import {
   type Result,
   result as resultQuery,
   save,
-  type Stats,
 } from './data'
 import { Markdown } from './Markdown'
 import { delay, fmt, Loaded, Meter, Sheet, stamp } from './sheet'
@@ -171,7 +171,50 @@ export default function Crowdmark({
   )
 }
 
+// A section's assessments as box plots on one percent scale, in list order.
+function SectionBoxes({
+  list,
+  byId,
+}: {
+  list: Assessment[]
+  byId: Map<string, { data?: Result; isPending: boolean; dataUpdatedAt: number } | undefined>
+}) {
+  const waiting = list.some((a) => byId.get(a.id)?.isPending)
+  // The list and map are rebuilt on every render, so the rows (and the chart) are kept until
+  // an assessment or its loaded result actually changes.
+  const version = list.map((a) => `${a.id}:${byId.get(a.id)?.dataUpdatedAt ?? 0}`).join()
+  const rows = useMemo(
+    () =>
+      waiting
+        ? []
+        : list.flatMap((a) => {
+            const row = percentRow(a, byId.get(a.id)?.data)
+            return row ? [row] : []
+          }),
+    [waiting, version],
+  )
+  const loading = list.filter((a) => byId.has(a.id)).length
+  if (waiting)
+    return <div className="boxPanel loading" style={{ height: loading * 34 + 34 + 46 }} />
+  if (!rows.length) return null
+  return (
+    <div className="boxPanel">
+      <Boxes
+        rows={rows}
+        max={100}
+        unit="%"
+        label={`Class results for ${rows.map((r) => r.label).join(', ')}, in percent`}
+      />
+      <BoxKey />
+    </div>
+  )
+}
+
 function Overview({ course, items }: { course: Course; items: Assessment[] }) {
+  // Each marked paper carries its class's scores; loading them here also readies the papers.
+  const marked = items.filter((a) => a.resultId)
+  const results = useQueries({ queries: marked.map((a) => resultQuery(a.resultId as string)) })
+  const byId = new Map(marked.map((a, i) => [a.id, results[i]]))
   if (!items.length) return <p className="muted empty">No assessments yet.</p>
   const graded = items.filter((a) => a.percent !== null)
   const average = graded.length
@@ -208,19 +251,37 @@ function Overview({ course, items }: { course: Course; items: Assessment[] }) {
           <header>
             <h2>{kind === 'test' ? 'Tests' : kind === 'assignment' ? 'Assignments' : 'Other'}</h2>
           </header>
+          <SectionBoxes list={list} byId={byId} />
           <ul className="list">
             {list.map((a) => {
+              const r = byId.get(a.id)?.data
+              const d = r?.distribution
               const body = (
                 <>
                   <span className="what">
                     <strong>{a.title}</strong>
                     <span className="meta">
                       <span className={`badge ${a.status}`}>{statusNames[a.status]}</span>
+                      {r?.score.points != null && (
+                        <span className="pts">
+                          {fmt(r.score.points)} / {fmt(r.score.max)}
+                        </span>
+                      )}
+                      {d && <span>Mean {fmt(d.mean, 1)}</span>}
+                      {d?.percentile != null && (
+                        <span>{ordinal(Math.round(d.percentile))} percentile</span>
+                      )}
+                      {d && <span>{d.count} students</span>}
                       {a.gradedAt ? (
                         <time dateTime={a.gradedAt}>Marked {when(a.gradedAt)}</time>
-                      ) : a.due ? (
-                        <time dateTime={a.due}>Due {stamp(a.due)}</time>
-                      ) : null}
+                      ) : (
+                        <>
+                          {a.submittedAt && (
+                            <time dateTime={a.submittedAt}>Submitted {stamp(a.submittedAt)}</time>
+                          )}
+                          {a.due && <time dateTime={a.due}>Due {stamp(a.due)}</time>}
+                        </>
+                      )}
                     </span>
                   </span>
                   {a.percent !== null && (
@@ -255,153 +316,23 @@ function Overview({ course, items }: { course: Course; items: Assessment[] }) {
   )
 }
 
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [width, setWidth] = useState(0)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)))
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-  return [ref, width] as const
-}
+// Crowdmark titles often repeat the term and course ("Fall 2026 CS 245 Midterm").
+const short = (title: string) =>
+  title.replace(/^(fall|winter|spring|summer)\s+\d{4}\s+[a-z]{2,6}\s*\d{3}[a-z]?\s+/i, '')
 
-// Scores counted into bars: one per point when the scale is short, else twenty even bins.
-function bins(stats: Stats) {
-  const outOf = Math.max(stats.outOf ?? stats.max, stats.max, 1)
-  const whole = outOf <= 40
-  const count = whole ? Math.floor(outOf) + 1 : 20
-  const size = whole ? 1 : outOf / count
-  const counts = new Array(count).fill(0)
-  for (const s of stats.scores) counts[Math.max(0, Math.min(count - 1, Math.floor(s / size)))]++
+// One assessment's class results in percent, for a section's box plots.
+function percentRow(a: Assessment, r: Result | undefined): BoxRow | null {
+  const d = r?.distribution
+  const outOf = d?.outOf ?? r?.score.max
+  if (!d || !outOf || !d.scores.length) return null
+  const pct = (v: number) => (v / outOf) * 100
   return {
-    counts,
-    size,
-    outOf,
-    whole,
-    at: (s: number) => Math.max(0, Math.min(count - 1, Math.floor(s / size))),
+    key: a.id,
+    label: short(a.title),
+    scores: d.scores.map(pct),
+    mean: pct(d.mean),
+    mine: r.score.points === null ? null : pct(r.score.points),
   }
-}
-const range = (i: number, size: number, whole: boolean) =>
-  whole ? fmt(i * size) : `${fmt(i * size, 1)}–${fmt((i + 1) * size, 1)}`
-
-// The class's scores as a histogram, with your bar marked and the mean drawn across.
-function Distribution({
-  stats,
-  mine,
-  mini = false,
-}: {
-  stats: Stats
-  mine: number | null
-  mini?: boolean
-}) {
-  const [ref, width] = useWidth<HTMLDivElement>()
-  const [hover, setHover] = useState<number | null>(null)
-  const { counts, size, outOf, whole, at } = useMemo(() => bins(stats), [stats])
-  const height = mini ? 28 : 168
-  const top = mini ? 2 : 22
-  const bottom = mini ? 0 : 22
-  const plot = height - top - bottom
-  const peak = Math.max(...counts, 1)
-  const slot = width / counts.length
-  const bar = Math.max(1, Math.min(mini ? 10 : 24, slot - 2))
-  const mineAt = mine === null ? null : at(mine)
-  const x = (value: number) => (value / (size * counts.length)) * width
-  const radius = Math.min(mini ? 1.5 : 4, bar / 2)
-  return (
-    <div className={`dist${mini ? ' mini' : ''}`} ref={ref}>
-      {width > 0 && (
-        <svg
-          width={width}
-          height={height}
-          role="img"
-          aria-label={`Class scores out of ${fmt(outOf)}: mean ${fmt(stats.mean)}, median ${fmt(stats.median)}${mine !== null ? `, yours ${fmt(mine)}` : ''}`}
-        >
-          {!mini && (
-            <line className="axis" x1={0} x2={width} y1={top + plot + 0.5} y2={top + plot + 0.5} />
-          )}
-          {counts.map((n, i) => {
-            const h = n ? Math.max(mini ? 1 : 2, (n / peak) * plot) : 0
-            const left = i * slot + (slot - bar) / 2
-            const y = top + plot - h
-            const r = Math.min(radius, h)
-            return (
-              <g key={i}>
-                {h > 0 && (
-                  <path
-                    className={i === mineAt ? 'bar you' : 'bar'}
-                    d={`M${left} ${top + plot}V${y + r}Q${left} ${y} ${left + r} ${y}H${left + bar - r}Q${left + bar} ${y} ${left + bar} ${y + r}V${top + plot}Z`}
-                  />
-                )}
-                {!mini && (
-                  <rect
-                    className="hit"
-                    x={i * slot}
-                    y={0}
-                    width={slot}
-                    height={height}
-                    onPointerEnter={() => setHover(i)}
-                    onPointerLeave={() => setHover(null)}
-                  />
-                )}
-              </g>
-            )
-          })}
-          {!mini && (
-            <>
-              <line
-                className="mean"
-                x1={x(stats.mean + (whole ? 0.5 : 0))}
-                x2={x(stats.mean + (whole ? 0.5 : 0))}
-                y1={top - 4}
-                y2={top + plot}
-              />
-              <text
-                className="label"
-                x={x(stats.mean + (whole ? 0.5 : 0))}
-                y={top - 8}
-                textAnchor={stats.mean > outOf * 0.8 ? 'end' : 'middle'}
-              >
-                Mean {fmt(stats.mean)}
-              </text>
-              {mineAt !== null && mine !== null && (
-                <text
-                  className="label you"
-                  x={mineAt * slot + slot / 2}
-                  y={top + plot - (counts[mineAt] / peak) * plot - 6}
-                  textAnchor="middle"
-                >
-                  You
-                </text>
-              )}
-              <text className="tick" x={slot / 2} y={height - 6} textAnchor="middle">
-                0
-              </text>
-              <text className="tick" x={width - slot / 2} y={height - 6} textAnchor="middle">
-                {fmt(whole ? counts.length - 1 : outOf)}
-              </text>
-            </>
-          )}
-        </svg>
-      )}
-      {hover !== null && (
-        <div
-          className="tip"
-          style={{ left: Math.min(Math.max(hover * slot + slot / 2, 60), width - 60) }}
-        >
-          <strong>
-            {counts[hover]} {counts[hover] === 1 ? 'student' : 'students'}
-          </strong>
-          <span>
-            scored {range(hover, size, whole)}
-            {hover === mineAt ? ', like you' : ''}
-          </span>
-        </div>
-      )}
-    </div>
-  )
 }
 
 const inks: Record<string, string> = {
@@ -629,13 +560,21 @@ function ResultPage({
             <div className="result">
               <section className="summary rise">
                 <div className="mark">
-                  <strong>
-                    {fmt(r.score.points)}
-                    <small> / {fmt(r.score.max)}</small>
-                  </strong>
-                  {r.score.percent !== null && (
-                    <span className="percent">{fmt(r.score.percent, 1)}%</span>
-                  )}
+                  <div className="big">
+                    {r.score.percent !== null ? (
+                      <>
+                        <strong>{fmt(r.score.percent, 1)}%</strong>
+                        <span>
+                          {fmt(r.score.points)} / {fmt(r.score.max)}
+                        </span>
+                      </>
+                    ) : (
+                      <strong>
+                        {fmt(r.score.points)}
+                        <small> / {fmt(r.score.max)}</small>
+                      </strong>
+                    )}
+                  </div>
                   {r.score.penalty ? (
                     <span className="muted small">
                       After a {fmt(r.score.penalty)} point penalty (from{' '}
@@ -651,7 +590,20 @@ function ResultPage({
                 </div>
                 {r.distribution ? (
                   <div className="chart">
-                    <Distribution stats={r.distribution} mine={r.score.points} />
+                    <Boxes
+                      rows={[
+                        {
+                          key: 'class',
+                          label: 'Class',
+                          scores: r.distribution.scores,
+                          mean: r.distribution.mean,
+                          mine: r.score.points,
+                        },
+                      ]}
+                      max={r.distribution.outOf ?? r.score.max ?? r.distribution.max}
+                      label={`Class scores out of ${fmt(r.distribution.outOf ?? r.score.max)}: mean ${fmt(r.distribution.mean)}, median ${fmt(r.distribution.median)}${r.score.points !== null ? `, yours ${fmt(r.score.points)}` : ''}`}
+                    />
+                    <BoxKey />
                     <dl className="numbers">
                       {(
                         [
@@ -731,7 +683,20 @@ function ResultPage({
                           </td>
                           <td className="wide-only">
                             {q.distribution && (
-                              <Distribution stats={q.distribution} mine={q.points} mini />
+                              <Boxes
+                                compact
+                                rows={[
+                                  {
+                                    key: q.id,
+                                    label: q.label,
+                                    scores: q.distribution.scores,
+                                    mean: q.distribution.mean,
+                                    mine: q.points,
+                                  },
+                                ]}
+                                max={q.distribution.outOf ?? q.max ?? q.distribution.max}
+                                label={`${q.label} class scores: mean ${fmt(q.distribution.mean)}${q.points !== null ? `, yours ${fmt(q.points)}` : ''}`}
+                              />
                             )}
                           </td>
                           <td className="num">{fmt(q.distribution?.mean)}</td>
