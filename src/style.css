@@ -2429,6 +2429,7 @@ a.event:hover {
 /* Scanned pages stay white in dark mode, like PDFs. Marks sit on top in page coordinates. */
 .scan {
   position: relative;
+  container-type: inline-size;
   max-width: 860px;
   margin: 0 auto 20px;
   background: #fff;
@@ -2500,27 +2501,18 @@ a.event:hover {
 .note {
   --ink: #d1435d;
   position: absolute;
-  max-width: min(42%, 320px);
-}
-.note i {
-  position: absolute;
-  left: -5px;
-  top: -5px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--ink);
-  box-shadow: 0 0 0 2px #fff;
+  /* Crowdmark places a comment by its top-left corner; it keeps to the room left on the page. */
+  max-width: var(--room, 42%);
+  /* Text scales with the page, as on Crowdmark, so a comment covers what it covers there. */
+  font-size: max(10px, 1.5cqw);
+  line-height: 1.4;
 }
 .note .body {
-  margin: 8px 0 0 8px;
-  padding: 6px 10px;
+  padding: 0.35em 0.75em;
   border-left: 3px solid var(--ink);
   border-radius: 4px 8px 8px 4px;
   background: rgb(255 255 255 / 0.94);
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
-  font-size: 13px;
-  line-height: 18px;
 }
 /* Scans stay white in dark mode, so comments keep light-theme colors. */
 .note .prose {
@@ -2536,16 +2528,6 @@ a.event:hover {
 .note b {
   margin-right: 6px;
   color: var(--ink);
-}
-.note.flip {
-  transform: translateX(-100%);
-}
-.note.flip i {
-  left: auto;
-  right: -5px;
-}
-.note.flip .body {
-  margin: 8px 8px 0 0;
 }
 
 @media (max-width: 900px) {
@@ -2582,12 +2564,5 @@ a.event:hover {
   .assessment .meter,
   .wide-only {
     display: none;
-  }
-  .note {
-    max-width: 60%;
-  }
-  .note .body {
-    font-size: 11px;
-    line-height: 15px;
   }
 }

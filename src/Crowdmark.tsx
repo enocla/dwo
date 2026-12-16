@@ -554,10 +554,18 @@ function PageScan({
           a.kind === 'comment' && (
             <div
               key={a.id}
-              className={`note${a.x > 60 ? ' flip' : ''}`}
-              style={{ left: `${a.x}%`, top: `${a.y}%`, '--ink': ink(a.colour) } as CSSProperties}
+              className="note"
+              // Crowdmark's x and y are the comment's top-left corner, in percent of the page.
+              // Near the right edge the comment is pulled back just enough to stay readable.
+              style={
+                {
+                  left: `${Math.min(a.x, 72)}%`,
+                  top: `${a.y}%`,
+                  '--room': `${100 - Math.min(a.x, 72) - 1}%`,
+                  '--ink': ink(a.colour),
+                } as CSSProperties
+              }
             >
-              <i />
               <div className="body">
                 <Markdown
                   text={a.text}
