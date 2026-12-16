@@ -241,9 +241,24 @@ function SectionBoxes({
           }),
     [waiting, version],
   )
+  // While the papers load, a skeleton the chart's size: a row per assessment, the axis, the key.
   const loading = list.filter((a) => byId.has(a.id)).length
   if (waiting)
-    return <div className="boxPanel loading" style={{ height: loading * 34 + 34 + 46 }} />
+    return (
+      <div className="boxPanel pending" role="status" aria-label="Loading class results">
+        {Array.from({ length: loading }, (_, i) => (
+          <div key={list[i]?.id ?? i} className="skelRow">
+            <i className="label" />
+            <i
+              className="bar"
+              style={{ marginLeft: `${34 + ((i * 17) % 22)}%`, width: `${16 + ((i * 7) % 12)}%` }}
+            />
+          </div>
+        ))}
+        <i className="axis" />
+        <i className="key" />
+      </div>
+    )
   if (!rows.length) return null
   return (
     <div className="boxPanel">
@@ -316,6 +331,7 @@ function Overview({ course, items }: { course: Course; items: Assessment[] }) {
                     <strong>{a.title}</strong>
                     <span className="meta">
                       <span className={`badge ${a.status}`}>{statusNames[a.status]}</span>
+                      {byId.get(a.id)?.isPending && <i className="metaSkel" aria-hidden />}
                       {r?.score.points != null && (
                         <span className="pts">
                           {fmt(r.score.points)} / {fmt(r.score.max)}

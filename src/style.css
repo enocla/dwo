@@ -2393,8 +2393,49 @@ a.event:hover {
   border-radius: 10px;
   background: var(--surface);
 }
-.boxPanel.loading {
-  background: color-mix(in srgb, var(--surface), var(--ink) 3%);
+.boxPanel.pending {
+  display: grid;
+}
+.boxPanel.pending i,
+.metaSkel {
+  display: block;
+  border-radius: 6px;
+  background:
+    linear-gradient(
+      90deg,
+      var(--tonal) 25%,
+      color-mix(in srgb, var(--tonal), var(--ink) 7%) 50%,
+      var(--tonal) 75%
+    )
+    0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.skelRow {
+  display: flex;
+  align-items: center;
+  height: 34px;
+}
+.skelRow .label {
+  flex: none;
+  width: 64px;
+  height: 10px;
+}
+.skelRow .bar {
+  height: 16px;
+}
+.boxPanel.pending .axis {
+  height: 8px;
+  margin: 13px 0 13px 80px;
+}
+.boxPanel.pending .key {
+  width: 220px;
+  height: 10px;
+  margin: 6px 0 4px;
+}
+.metaSkel {
+  display: inline-block;
+  width: 190px;
+  height: 10px;
 }
 .boxPanel .boxes {
   color: var(--ink-muted);
