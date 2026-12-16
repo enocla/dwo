@@ -1,6 +1,9 @@
 import { decodeEntities } from '../learn/html.ts'
 import type { Raw } from '../learn/client.ts'
 import { origin } from './session.ts'
+import { stats } from './stats.ts'
+
+export { stats }
 
 // Crowdmark's student API is JSON:API: `data` plus an `included` list, linked by type and id.
 
@@ -103,28 +106,6 @@ export function assessments(doc: Raw, now = Date.now()) {
     )
 }
 export type Assessment = ReturnType<typeof assessments>[number]
-
-// Summary statistics for a list of class scores, and where `mine` falls among them.
-export function stats(scores: number[], mine: number | null) {
-  const sorted = scores.filter((s) => Number.isFinite(s)).sort((a, b) => a - b)
-  const n = sorted.length
-  if (!n) return null
-  const mean = sorted.reduce((sum, s) => sum + s, 0) / n
-  const middle = n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2
-  const variance = sorted.reduce((sum, s) => sum + (s - mean) ** 2, 0) / n
-  const below = mine === null ? 0 : sorted.filter((s) => s < mine).length
-  const equal = mine === null ? 0 : sorted.filter((s) => s === mine).length
-  return {
-    count: n,
-    mean: round(mean),
-    median: round(middle),
-    stdev: round(Math.sqrt(variance)),
-    min: sorted[0],
-    max: sorted[n - 1],
-    // The share of the class below you, counting ties as half.
-    percentile: mine === null ? null : round(((below + equal / 2) / n) * 100, 1),
-  }
-}
 
 const numbers = (value: unknown) =>
   Array.isArray(value) ? value.map(num).filter((x): x is number => x !== null) : null
