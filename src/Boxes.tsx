@@ -125,7 +125,6 @@ export function Boxes({
       ariaLabel={label}
       className={compact ? 'boxes compact' : 'boxes'}
       height={compact ? 22 : rows.length * 34 + 34}
-      width={compact ? 140 : undefined}
     />
   )
 }

@@ -2280,6 +2280,7 @@ a.event:hover {
 .mark .big strong {
   font: 500 48px / 52px var(--display);
   font-variant-numeric: tabular-nums;
+  color: var(--positive);
 }
 .mark .big strong small,
 .mark .big span {
@@ -2358,6 +2359,16 @@ a.event:hover {
   white-space: nowrap;
   pointer-events: none;
   box-shadow: var(--shadow-3);
+}
+.unitBar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 8px 0 -4px;
+}
+.segmented.units label {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 .boxes,
 .boxKey {
@@ -2490,6 +2501,12 @@ a.event:hover {
 .questions .num {
   text-align: right;
 }
+/* The class plot takes the table's spare width; a chart in an auto-sized column would
+   otherwise shrink to nothing. */
+.questions .classCol {
+  width: 45%;
+  min-width: 160px;
+}
 .pill {
   display: inline-flex;
   padding: 1px 8px;
@@ -2586,6 +2603,22 @@ a.event:hover {
 .anchor b {
   font-weight: 500;
   opacity: 0.8;
+}
+/* Like the score pills: green for full marks, red for partial credit, darker red for none.
+   Scans stay white in dark mode, so these keep light-theme colors. */
+.anchor.full {
+  background: #1d7f4e;
+}
+.anchor.part {
+  background: #c23b4f;
+}
+.anchor.none {
+  background: #7d1f2c;
+}
+.anchor.full b,
+.anchor.part b,
+.anchor.none b {
+  opacity: 0.92;
 }
 .note {
   --ink: #d1435d;

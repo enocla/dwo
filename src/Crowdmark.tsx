@@ -14,6 +14,7 @@ import {
   result as resultQuery,
   save,
   type Stats,
+  stored,
 } from './data'
 import { Markdown } from './Markdown'
 import { delay, fmt, Loaded, Meter, Sheet, stamp } from './sheet'
@@ -172,6 +173,52 @@ export default function Crowdmark({
   )
 }
 
+// Class statistics read as percentages of full marks unless you pick points. The choice is
+// remembered, and shared by the list and every paper.
+type Units = 'percent' | 'points'
+function useUnits() {
+  const [units, setUnits] = useState(() => stored<Units>('crowdmark-units', 'percent'))
+  const choose = (next: Units) => {
+    save('crowdmark-units', next)
+    setUnits(next)
+  }
+  return [units, choose] as const
+}
+const inUnits = (
+  units: Units,
+  value: number | null | undefined,
+  outOf: number | null | undefined,
+) =>
+  value === null || value === undefined
+    ? '–'
+    : units === 'percent' && outOf
+      ? `${fmt((value / outOf) * 100, 1)}%`
+      : fmt(value)
+
+function UnitSwitch({ units, choose }: { units: Units; choose: (next: Units) => void }) {
+  return (
+    <div className="segmented units" role="radiogroup" aria-label="Show class results as">
+      {(
+        [
+          ['percent', '%'],
+          ['points', 'Points'],
+        ] as const
+      ).map(([value, name]) => (
+        <label key={value}>
+          <input
+            type="radio"
+            name="crowdmark-units"
+            value={value}
+            checked={units === value}
+            onChange={() => choose(value)}
+          />
+          {name}
+        </label>
+      ))}
+    </div>
+  )
+}
+
 // A section's assessments as box plots on one percent scale, in list order.
 function SectionBoxes({
   list,
@@ -216,6 +263,7 @@ function Overview({ course, items }: { course: Course; items: Assessment[] }) {
   const marked = items.filter((a) => a.resultId)
   const results = useQueries({ queries: marked.map((a) => resultQuery(a.resultId as string)) })
   const byId = new Map(marked.map((a, i) => [a.id, results[i]]))
+  const [units, choose] = useUnits()
   if (!items.length) return <p className="muted empty">No assessments yet.</p>
   const graded = items.filter((a) => a.percent !== null)
   const average = graded.length
@@ -247,6 +295,11 @@ function Overview({ course, items }: { course: Course; items: Assessment[] }) {
           </div>
         )}
       </div>
+      {marked.length > 0 && (
+        <div className="unitBar">
+          <UnitSwitch units={units} choose={choose} />
+        </div>
+      )}
       {groups.map(([kind, list], g) => (
         <section key={kind} className="group rise" style={delay(g + 1)}>
           <header>
@@ -268,7 +321,7 @@ function Overview({ course, items }: { course: Course; items: Assessment[] }) {
                           {fmt(r.score.points)} / {fmt(r.score.max)}
                         </span>
                       )}
-                      {d && <span>Mean {fmt(d.mean, 1)}</span>}
+                      {d && <span>Mean {inUnits(units, d.mean, d.outOf ?? r?.score.max)}</span>}
                       {d?.percentile != null && (
                         <span>{ordinal(Math.round(d.percentile))} percentile</span>
                       )}
@@ -366,7 +419,7 @@ function bars(stats: Stats) {
 }
 
 // The class's scores as a histogram, with your bar marked and the mean drawn across.
-function Distribution({ stats, mine }: { stats: Stats; mine: number | null }) {
+function Distribution({ stats, mine, units }: { stats: Stats; mine: number | null; units: Units }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
   const { counts, step, outOf, exact, at } = useMemo(() => bars(stats), [stats])
@@ -433,7 +486,7 @@ function Distribution({ stats, mine }: { stats: Stats; mine: number | null }) {
                 y={top - 8}
                 textAnchor={stats.mean > outOf * 0.8 ? 'end' : 'middle'}
               >
-                Mean {fmt(stats.mean)}
+                Mean {inUnits(units, stats.mean, outOf)}
               </text>
               {mineAt !== null && mine !== null && (
                 <text
@@ -446,10 +499,10 @@ function Distribution({ stats, mine }: { stats: Stats; mine: number | null }) {
                 </text>
               )}
               <text className="tick" x={slot / 2} y={height - 6} textAnchor="middle">
-                0
+                {inUnits(units, 0, outOf)}
               </text>
               <text className="tick" x={width - slot / 2} y={height - 6} textAnchor="middle">
-                {fmt(outOf)}
+                {inUnits(units, outOf, outOf)}
               </text>
             </>
           }
@@ -465,7 +518,9 @@ function Distribution({ stats, mine }: { stats: Stats; mine: number | null }) {
           </strong>
           <span>
             scored {exact ? '' : 'about '}
-            {fmt(hover * step, 2)}
+            {units === 'percent'
+              ? `${inUnits(units, hover * step, outOf)} (${fmt(hover * step, 2)} / ${fmt(outOf)})`
+              : fmt(hover * step, 2)}
             {hover === mineAt ? ', like you' : ''}
           </span>
         </div>
@@ -614,7 +669,7 @@ function PageScan({
           <span
             key={q.id}
             id={`question-${q.id}`}
-            className="anchor"
+            className={`anchor ${pillFor(q.points, q.max)}`}
             style={{ left: `${(q.anchor?.x ?? 0) * 100}%`, top: `${(q.anchor?.y ?? 0) * 100}%` }}
           >
             {q.label}
@@ -671,6 +726,7 @@ function ResultPage({
   id: string
 }) {
   const query = useQuery(resultQuery(id))
+  const [units, choose] = useUnits()
   // Page links expire after a few hours. A page that fails to load fetches fresh links, once.
   const reloaded = useRef(false)
   const reload = () => {
@@ -733,7 +789,10 @@ function ResultPage({
                 </div>
                 {r.distribution ? (
                   <div className="chart">
-                    <Distribution stats={r.distribution} mine={r.score.points} />
+                    <Distribution stats={r.distribution} mine={r.score.points} units={units} />
+                    <div className="unitBar">
+                      <UnitSwitch units={units} choose={choose} />
+                    </div>
                     <dl className="numbers">
                       {(
                         [
@@ -742,14 +801,17 @@ function ResultPage({
                           ['Std dev', r.distribution.stdev],
                           ['High', r.distribution.max],
                           ['Low', r.distribution.min],
-                          ['Students', r.distribution.count],
                         ] as const
                       ).map(([name, value]) => (
                         <div key={name}>
                           <dt>{name}</dt>
-                          <dd>{fmt(value)}</dd>
+                          <dd>{inUnits(units, value, r.distribution?.outOf ?? r.score.max)}</dd>
                         </div>
                       ))}
+                      <div>
+                        <dt>Students</dt>
+                        <dd>{fmt(r.distribution.count)}</dd>
+                      </div>
                     </dl>
                   </div>
                 ) : (
@@ -772,7 +834,7 @@ function ResultPage({
                       <tr>
                         <th scope="col">Question</th>
                         <th scope="col">Score</th>
-                        <th scope="col" className="wide-only">
+                        <th scope="col" className="wide-only classCol">
                           Class
                         </th>
                         <th scope="col" className="num">
@@ -809,8 +871,8 @@ function ResultPage({
                               {fmt(q.points)} / {fmt(q.max)}
                             </span>
                           </td>
-                          <td className="wide-only">
-                            {q.distribution && (
+                          <td className="wide-only classCol">
+                            {q.distribution && (q.distribution.outOf ?? q.max ?? 0) > 0 && (
                               <Boxes
                                 compact
                                 rows={[
@@ -827,7 +889,9 @@ function ResultPage({
                               />
                             )}
                           </td>
-                          <td className="num">{fmt(q.distribution?.mean)}</td>
+                          <td className="num">
+                            {inUnits(units, q.distribution?.mean, q.distribution?.outOf ?? q.max)}
+                          </td>
                           <td className="num">
                             {q.distribution?.percentile !== null &&
                             q.distribution?.percentile !== undefined
