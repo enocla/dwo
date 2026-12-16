@@ -1,4 +1,4 @@
-import { boxX, defineChart, dot, tickX } from '@tanstack/charts'
+import { boxRows, boxX, defineChart, dot, tickX } from '@tanstack/charts'
 import { Chart } from '@tanstack/charts/react'
 import { scaleBand } from '@tanstack/charts/scales/band'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
@@ -34,7 +34,7 @@ export function Boxes({
   label: string
 }) {
   const definition = useMemo(() => {
-    const scores = rows.flatMap((r) =>
+    const all = rows.flatMap((r) =>
       r.scores.map((value, i) => ({ row: r.label, value, id: `${r.key}:${i}` })),
     )
     const means: Mark[] = rows.map((r) => ({
@@ -46,7 +46,20 @@ export function Boxes({
     const yours: Mark[] = rows.flatMap((r) =>
       r.mine === null ? [] : [{ row: r.label, value: r.mine, id: `${r.key}:you`, what: 'You' }],
     )
-    const top = Math.max(max, ...scores.map((s) => s.value), ...yours.map((y) => y.value))
+    // The scale runs to full marks, or further for bonus marks: as far as any whisker or your
+    // score reaches, rounded up to a tenth of full marks. A stray score far past that (a 490%
+    // on one assignment) would squash everything else, so scores beyond it are left off the
+    // plot and counted in the tooltip instead. They lie past the upper fence, so leaving them
+    // out of the box barely moves its quartiles.
+    const whiskers = boxRows(all, { category: 'row', value: 'value' }).flatMap((b) =>
+      b.kind === 'summary' ? [b.whiskerHigh] : [],
+    )
+    const reach = Math.max(max, ...whiskers, ...yours.map((y) => y.value))
+    const step = max > 0 ? max / 10 : 1
+    const top = reach > max ? Math.ceil(reach / step) * step : max
+    const scores = all.filter((s) => s.value <= top)
+    const offScale = new Map<string, number>()
+    for (const s of all) if (s.value > top) offScale.set(s.row, (offScale.get(s.row) ?? 0) + 1)
     const show = (value: number) => `${round(value)}${unit}`
     return defineChart({
       marks: [
@@ -113,7 +126,8 @@ export function Boxes({
                   return `${rows.length > 1 ? `${d.row}\n` : ''}${d.what === 'You' ? 'Your score' : 'Class mean'} ${show(d.value)}`
                 const head = rows.length > 1 ? `${d.category}\n` : ''
                 if (d.kind === 'outlier') return `${head}A student scored ${show(d.value)}`
-                return `${head}Median ${show(d.median)}\nMiddle half ${show(d.q1)} to ${show(d.q3)}\nMost scored ${show(d.whiskerLow)} to ${show(d.whiskerHigh)}\n${d.count} students`
+                const off = offScale.get(d.category) ?? 0
+                return `${head}Median ${show(d.median)}\nMiddle half ${show(d.q1)} to ${show(d.q3)}\nMost scored ${show(d.whiskerLow)} to ${show(d.whiskerHigh)}\n${d.count + off} students${off ? `, ${off} above ${show(top)} (not shown)` : ''}`
               },
             },
           }),
