@@ -1692,7 +1692,7 @@ dialog footer kbd {
 /* Every tile shares one lightness and chroma and takes its own hue (set from Home.tsx), so the
    colors differ without any one louder than the rest. Grades stays the featured teal. */
 .tile {
-  --tile: oklch(0.84 0.095 var(--hue, 0));
+  --tile: oklch(0.88 0.095 var(--hue, 0));
   --tile-ink: #0a0a0a;
   display: flex;
   flex-direction: column;
