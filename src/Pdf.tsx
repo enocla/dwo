@@ -16,6 +16,7 @@ import { save, stored } from './data'
 import { holdPdf, openPdf, pdfjsLib } from './pdfjs'
 import { EventBus, LinkTarget, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import 'pdfjs-dist/web/pdf_viewer.css'
+import { DocumentSkeleton } from './skeletons'
 import { Resizer, ToolSlot } from './ui'
 
 type PDFDocumentProxy = pdfjsLib.PDFDocumentProxy
@@ -297,7 +298,7 @@ function Contents({
           }}
         />
       )}
-      <Resizer name="contents" label="Resize contents" min={180} max={520} />
+      <Resizer name="contents" label="Resize contents" min={220} max={520} />
     </nav>
   )
 }
@@ -689,6 +690,11 @@ export default function Pdf({
         <div ref={container} className="scroll">
           <div ref={sheet} className="pdfViewer" />
         </div>
+        {!doc && !failed && (
+          <div className="overlay paper">
+            <DocumentSkeleton />
+          </div>
+        )}
         {failed && <div className="center muted overlay">Could not open this PDF.</div>}
         {count > 0 &&
           slot &&

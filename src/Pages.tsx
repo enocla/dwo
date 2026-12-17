@@ -37,6 +37,7 @@ import {
 import { internal } from './links'
 import { pageName } from './nav'
 import { Prose } from './Prose'
+import { LinesSkeleton } from './skeletons'
 import { type Chrome, To, when } from './ui'
 
 const learn = 'https://learn.uwaterloo.ca'
@@ -310,7 +311,7 @@ function AssignmentPage({
             <section className="widget rise" style={delay(1)}>
               <h2>Your submissions</h2>
               {query.isPending ? (
-                <p className="muted small">Loading…</p>
+                <LinesSkeleton label="Loading your submissions" />
               ) : query.error ? (
                 <p className="muted small">{query.error.message}</p>
               ) : !sent.length ? (

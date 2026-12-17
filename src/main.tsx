@@ -50,7 +50,8 @@ import Home from './Home'
 import { connect } from './links'
 import { pages } from './nav'
 import { type Pin, Tree } from './Tree'
-import { type Chrome, Failure, FileIcon, Loading, Resizer, To } from './ui'
+import { HitsSkeleton, ShellSkeleton, TreeSkeleton, ViewSkeleton } from './skeletons'
+import { type Chrome, Failure, FileIcon, Resizer, To } from './ui'
 import Viewer from './Viewer'
 import '@fontsource-variable/inter/opsz.css'
 import './style.css'
@@ -158,15 +159,11 @@ function SignIn() {
 function App() {
   const session = useQuery({ queryKey: ['browser'], queryFn: restoreSession, staleTime: 86400000 })
   const list = useQuery({ ...courses(), enabled: session.data === true })
-  if (session.isPending) return <Loading label="Opening workspace…" />
+  if (session.isPending) return <ShellSkeleton />
   if (session.error) return <Failure error={session.error} retry={session.refetch} />
   if (!session.data) return <SignIn />
   if (!list.data)
-    return list.error ? (
-      <Failure error={list.error} retry={list.refetch} />
-    ) : (
-      <Loading label="Loading courses…" />
-    )
+    return list.error ? <Failure error={list.error} retry={list.refetch} /> : <ShellSkeleton />
   return <Workspace available={list.data.items} />
 }
 function Dialog({
@@ -392,7 +389,7 @@ function SearchDialog({
             </span>
           </To>
         ))}
-        {!results.length && <p className="muted">{loading ? 'Loading…' : 'Nothing matches'}</p>}
+        {!results.length && (loading ? <HitsSkeleton /> : <p className="muted">Nothing matches</p>)}
       </div>
       <footer>
         <span>
@@ -750,30 +747,34 @@ function Workspace({ available }: { available: Course[] }) {
                 </To>
               </div>
               <div className="tree">
-                <Tree
-                  folders={modules ?? []}
-                  expanded={open}
-                  toggle={(id) =>
-                    setOpen((prev) =>
-                      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-                    )
-                  }
-                  selected={selected?.topic.id}
-                  course={current.id}
-                  after={after}
-                  pins={pins}
-                  setPins={setPins}
-                  togglePin={(pin) =>
-                    setPins(pins.includes(pin) ? pins.filter((p) => p !== pin) : [...pins, pin])
-                  }
-                />
+                {!modules && tree?.isPending ? (
+                  <TreeSkeleton />
+                ) : (
+                  <Tree
+                    folders={modules ?? []}
+                    expanded={open}
+                    toggle={(id) =>
+                      setOpen((prev) =>
+                        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+                      )
+                    }
+                    selected={selected?.topic.id}
+                    course={current.id}
+                    after={after}
+                    pins={pins}
+                    setPins={setPins}
+                    togglePin={(pin) =>
+                      setPins(pins.includes(pin) ? pins.filter((p) => p !== pin) : [...pins, pin])
+                    }
+                  />
+                )}
               </div>
               <Resizer name="rail" label="Resize sidebar" min={220} max={560} />
             </aside>
           </>
         )}
         {view ? (
-          <Suspense fallback={<Loading label="Loading…" />}>
+          <Suspense fallback={<ViewSkeleton />}>
             <Page
               key={`${current.id}-${view}`}
               course={current}

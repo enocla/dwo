@@ -1,7 +1,7 @@
 // Writes src/icons.tsx from the local Hugeicons collection (github.com/hugeicons, MIT).
 //   node scripts/icons.ts [path to the hugeicons checkout, default ../hugeicons]
-// Shapes use the two-tone Bulk style. Crosses, arrows, chevrons, plus and minus and the
-// spinner are plain lines, where a second tone has nothing to fill, so they use Stroke; their
+// Shapes use the two-tone Bulk style. Crosses, arrows, chevrons, and plus and minus are plain
+// lines, where a second tone has nothing to fill, so they use Stroke; their
 // line width is set on the <svg>, so `weight="bold"` thickens them. File and folder icons are
 // Bulk too, each in its kind's color from the --charm-* palette in style.css.
 import { execFileSync } from 'node:child_process'
@@ -51,7 +51,6 @@ const stroke: Record<string, string> = {
   CaretDownIcon: 'arrow-down-01',
   CaretRightIcon: 'arrow-right-01',
   CaretUpIcon: 'arrow-up-01',
-  CircleNotchIcon: 'loading-03',
   CornersInIcon: 'collapse',
   CornersOutIcon: 'full-screen',
   DotsSixVerticalIcon: 'drag-drop-vertical',

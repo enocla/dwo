@@ -1,5 +1,4 @@
 import {
-  CircleNotchIcon,
   CornersInIcon,
   CornersOutIcon,
   HouseIcon,
@@ -132,17 +131,6 @@ export function when(value: string | null) {
     day: 'numeric',
     year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
   })
-}
-
-export function Loading({ label }: { label: string }) {
-  return (
-    <div className="center" role="status">
-      <span className="loading">
-        <CircleNotchIcon size={16} className="spin" />
-        {label}
-      </span>
-    </div>
-  )
 }
 
 export function Failure({ error, retry }: { error: Error; retry: () => void }) {

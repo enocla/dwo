@@ -3,10 +3,11 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { loadPdf, pdf, resource, type Entry, type Folder, type Topic } from './data'
 import { cleanHtml } from './html'
-import { Bar, type Chrome, Failure, Loading, ToolSlot } from './ui'
+import { DocumentSkeleton } from './skeletons'
+import { Bar, type Chrome, Failure, ToolSlot } from './ui'
 
 const Pdf = lazy(loadPdf)
-const loading = <Loading label="Loading document…" />
+const loading = <DocumentSkeleton />
 function useUrl(blob?: Blob) {
   const [url, setUrl] = useState('')
   useEffect(() => {

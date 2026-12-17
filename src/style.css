@@ -847,12 +847,6 @@ audio {
   font: 500 22px / 28px var(--display);
   letter-spacing: var(--display-track);
 }
-.loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink-muted);
-}
 
 /* PDF */
 .pdf {
@@ -963,6 +957,22 @@ audio {
   gap: 8px;
   padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--hairline-soft);
+}
+/* The switch gives way before the close button does, so a narrow panel never pushes the button
+   past its edge. */
+.contentsHead > .segmented {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.contentsHead > .segmented button {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 10px;
+  line-height: 28px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .contentsHead strong {
   font-weight: 500;
@@ -1574,6 +1584,75 @@ dialog footer kbd {
 .empty {
   padding: 24px 0;
 }
+/* Skeletons (skeletons.tsx): shimmering bars in the shapes of what is loading. */
+.sk {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background:
+    linear-gradient(90deg, var(--subtle) 25%, var(--tonal) 50%, var(--subtle) 75%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.sk.round {
+  border-radius: 9999px;
+}
+/* On the darker floor (the header), a darker shimmer so the bars still read. */
+.top .sk {
+  background-image: linear-gradient(90deg, var(--tonal) 25%, var(--hairline) 50%, var(--tonal) 75%);
+}
+.skRow,
+.skRow:hover {
+  background: none;
+  cursor: default;
+}
+.tabSk {
+  display: inline-flex;
+  align-items: center;
+  height: var(--tab);
+  padding: 0 16px var(--gap);
+}
+.skHit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+}
+.skHit > span {
+  flex: 1;
+}
+.skLines {
+  display: grid;
+  gap: 8px;
+}
+/* Pages are white in both themes, like the PDFs they stand in for. */
+.docSkeleton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 32px;
+}
+.pageSk {
+  --subtle: #f2f2f0;
+  --tonal: #e6e6e3;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(760px, 100%);
+  aspect-ratio: 8.5 / 11;
+  flex-shrink: 0;
+  padding: 10% 11%;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: var(--shadow-1);
+}
+.pageSk .gap {
+  height: 10px;
+}
+.overlay.paper {
+  overflow: hidden;
+  background: var(--paper);
+}
 .skeleton {
   display: grid;
   gap: 20px;
@@ -1741,7 +1820,8 @@ dialog footer kbd {
   }
 }
 @media (max-width: 760px) {
-  .resizer {
+  .resizer,
+  .shellSkeleton .rail {
     display: none;
   }
   .search {
