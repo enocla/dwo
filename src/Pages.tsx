@@ -9,7 +9,7 @@ import {
   PaperclipIcon,
   PushPinIcon,
   RepeatIcon,
-} from '@phosphor-icons/react'
+} from './icons'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import Grades from './Grades'

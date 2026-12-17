@@ -1,5 +1,5 @@
 // Crowdmark's logo, traced as seven rounded strokes and drawn in the current text colour so it
-// sits with the Phosphor icons around it.
+// sits with the Hugeicons around it.
 export function CrowdmarkIcon({ size = 16, className }: { size?: number; className?: string }) {
   return (
     <svg

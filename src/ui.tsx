@@ -5,7 +5,7 @@ import {
   HouseIcon,
   LinkSimpleIcon,
   SidebarSimpleIcon,
-} from '@phosphor-icons/react'
+} from './icons'
 import { useRouter } from '@tanstack/react-router'
 import { type ComponentProps, createContext, type ReactNode, useEffect, useRef } from 'react'
 import { type Charm, charms } from './charms'

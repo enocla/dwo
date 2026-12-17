@@ -4,7 +4,7 @@ import {
   LinkSimpleIcon,
   PaperclipIcon,
   PushPinIcon,
-} from '@phosphor-icons/react'
+} from './icons'
 import { useQuery } from '@tanstack/react-query'
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -290,7 +290,7 @@ export default function Home({
                     search={{ course: course.id, view }}
                     after={after}
                   >
-                    <Icon size={16} />
+                    <Icon size={22} />
                     <span>{name}</span>
                   </To>
                 ))}

@@ -1,4 +1,4 @@
-import { ArrowSquareOutIcon, CaretRightIcon, DownloadSimpleIcon } from '@phosphor-icons/react'
+import { ArrowSquareOutIcon, CaretRightIcon, DownloadSimpleIcon } from './icons'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { loadPdf, pdf, resource, type Entry, type Folder, type Topic } from './data'

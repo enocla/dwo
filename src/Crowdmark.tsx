@@ -1,4 +1,4 @@
-import { ArrowSquareOutIcon, CheckCircleIcon, LinkSimpleIcon } from '@phosphor-icons/react'
+import { ArrowSquareOutIcon, CheckCircleIcon, LinkSimpleIcon } from './icons'
 import { useQuery } from '@tanstack/react-query'
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BoxKey, type BoxRow, Boxes } from './Boxes'
