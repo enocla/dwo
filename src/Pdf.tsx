@@ -16,7 +16,7 @@ import { save, stored } from './data'
 import { holdPdf, openPdf, pdfjsLib } from './pdfjs'
 import { EventBus, LinkTarget, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import 'pdfjs-dist/web/pdf_viewer.css'
-import { ToolSlot } from './ui'
+import { Resizer, ToolSlot } from './ui'
 
 type PDFDocumentProxy = pdfjsLib.PDFDocumentProxy
 const { AnnotationMode, PixelsPerInch, TouchManager } = pdfjsLib
@@ -297,6 +297,7 @@ function Contents({
           }}
         />
       )}
+      <Resizer name="contents" label="Resize contents" min={180} max={520} />
     </nav>
   )
 }

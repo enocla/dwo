@@ -463,10 +463,55 @@ kbd {
   min-width: 0;
 }
 .rail {
+  position: relative;
   width: var(--rail);
   flex-shrink: 0;
   gap: var(--gap);
   background: var(--canvas);
+}
+/* Drag handles (ui.tsx Resizer): the sidebar's fills the gap beside it, the contents' straddles
+   its divider. A short grip shows while it is pointed at, dragged or focused. */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+.rail > .resizer {
+  right: calc(-1 * var(--gap));
+  width: var(--gap);
+}
+.contents > .resizer {
+  right: -5px;
+  width: 9px;
+}
+.resizer::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 40px;
+  translate: -50% -50%;
+  border-radius: 2px;
+  background: var(--ink-subtle);
+  opacity: 0;
+  transition: opacity var(--fast);
+}
+.resizer:hover::after,
+.resizer:focus-visible::after,
+.resizer.dragging::after {
+  opacity: 0.7;
+}
+.resizer:focus-visible {
+  outline: none;
+}
+.resizing,
+.resizing * {
+  cursor: col-resize;
+  user-select: none;
 }
 /* The sidebar is two panels: the course's own pages, then its files. */
 .railHead,
@@ -897,13 +942,16 @@ audio {
 }
 
 /* PDF contents */
+/* The contents sit on the panel color with a divider, apart from the darker paper behind the
+   pages. */
 .contents {
-  width: 272px;
+  position: relative;
+  width: var(--contents, 272px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--canvas);
-  border-right: 1px solid var(--hairline-soft);
+  background: var(--surface);
+  border-right: 1px solid var(--hairline);
   animation: slide var(--med) var(--ease);
 }
 .contentsHead {
@@ -1693,6 +1741,9 @@ dialog footer kbd {
   }
 }
 @media (max-width: 760px) {
+  .resizer {
+    display: none;
+  }
   .search {
     width: auto;
     padding: 0 8px;

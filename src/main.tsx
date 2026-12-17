@@ -50,7 +50,7 @@ import Home from './Home'
 import { connect } from './links'
 import { pages } from './nav'
 import { type Pin, Tree } from './Tree'
-import { type Chrome, Failure, FileIcon, Loading, To } from './ui'
+import { type Chrome, Failure, FileIcon, Loading, Resizer, To } from './ui'
 import Viewer from './Viewer'
 import '@fontsource-variable/inter/opsz.css'
 import './style.css'
@@ -768,6 +768,7 @@ function Workspace({ available }: { available: Course[] }) {
                   }
                 />
               </div>
+              <Resizer name="rail" label="Resize sidebar" min={220} max={560} />
             </aside>
           </>
         )}

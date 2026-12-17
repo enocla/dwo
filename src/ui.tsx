@@ -9,8 +9,16 @@ import {
   SidebarSimpleIcon,
 } from './icons'
 import { useRouter } from '@tanstack/react-router'
-import { type ComponentProps, createContext, type ReactNode, useEffect, useRef } from 'react'
-import { prefetch, type Selection, type Topic } from './data'
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { prefetch, type Selection, type Topic, save, stored } from './data'
 
 // A real link, so Cmd/Ctrl-click, middle-click and "Copy link" work. A plain click navigates
 // in place and pushes one history entry. Every link loads what it points to once the pointer
@@ -195,5 +203,87 @@ export function Bar({
         </button>
       </div>
     </div>
+  )
+}
+
+// A drag handle on a panel's right edge. The width goes in the --<name> CSS variable on the page
+// (which the panel's CSS reads, falling back to its default) and is saved for this browser.
+// Arrow keys nudge it, and a double-click goes back to the default width.
+export function Resizer({
+  name,
+  label,
+  min,
+  max,
+}: {
+  name: string
+  label: string
+  min: number
+  max: number
+}) {
+  const handle = useRef<HTMLDivElement>(null)
+  const [now, setNow] = useState(0)
+  const key = `width-${name}`
+  const panel = () => handle.current?.parentElement
+  const set = (width: number | null) => {
+    const style = document.documentElement.style
+    if (width === null) style.removeProperty(`--${name}`)
+    else style.setProperty(`--${name}`, `${Math.round(width)}px`)
+    setNow(Math.round(panel()?.getBoundingClientRect().width ?? 0))
+  }
+  // Applied before paint, so a saved width never flashes the default first.
+  useLayoutEffect(() => {
+    const width = stored<number | null>(key, null)
+    set(width === null ? null : Math.min(max, Math.max(min, width)))
+  }, [key])
+  const resize = (width: number) => {
+    const next = Math.min(max, Math.max(min, width))
+    set(next)
+    save(key, Math.round(next))
+  }
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: an <hr> can't be focused or dragged; this is the ARIA window splitter pattern.
+    <div
+      ref={handle}
+      className="resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={now}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        const box = panel()
+        if (!box || e.button !== 0) return
+        e.preventDefault()
+        const target = e.currentTarget
+        target.setPointerCapture(e.pointerId)
+        target.classList.add('dragging')
+        document.documentElement.classList.add('resizing')
+        const start = e.clientX
+        const width = box.getBoundingClientRect().width
+        const move = (event: PointerEvent) => resize(width + event.clientX - start)
+        const end = () => {
+          target.classList.remove('dragging')
+          document.documentElement.classList.remove('resizing')
+          target.removeEventListener('pointermove', move)
+          target.removeEventListener('pointerup', end)
+          target.removeEventListener('pointercancel', end)
+        }
+        target.addEventListener('pointermove', move)
+        target.addEventListener('pointerup', end)
+        target.addEventListener('pointercancel', end)
+      }}
+      onDoubleClick={() => {
+        set(null)
+        save(key, null)
+      }}
+      onKeyDown={(e) => {
+        const box = panel()
+        if (!box || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+        e.preventDefault()
+        resize(box.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? -16 : 16))
+      }}
+    />
   )
 }
