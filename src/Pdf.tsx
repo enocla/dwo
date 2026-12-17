@@ -7,7 +7,7 @@ import {
   MinusIcon,
   PlusIcon,
   XIcon,
-} from '@phosphor-icons/react'
+} from './icons'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'

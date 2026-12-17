@@ -1,4 +1,4 @@
-import { CaretRightIcon, PushPinIcon, PushPinSlashIcon } from '@phosphor-icons/react'
+import { CaretRightIcon, PushPinIcon, PushPinSlashIcon } from './icons'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type Folder, type Topic, warm } from './data'
 import { CharmIcon, FileIcon, To } from './ui'

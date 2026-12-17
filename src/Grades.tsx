@@ -6,7 +6,7 @@ import {
   SlidersHorizontalIcon,
   SparkleIcon,
   XIcon,
-} from '@phosphor-icons/react'
+} from './icons'
 import { useMutation, useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { calculate } from '../lib/grading/calculate.ts'

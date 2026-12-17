@@ -6,7 +6,7 @@ import {
   ExamIcon,
   MegaphoneIcon,
   UsersThreeIcon,
-} from '@phosphor-icons/react'
+} from './icons'
 import type { ComponentType } from 'react'
 import type { View } from './data'
 

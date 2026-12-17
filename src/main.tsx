@@ -9,7 +9,7 @@ import {
   PlusIcon,
   SidebarSimpleIcon,
   XIcon,
-} from '@phosphor-icons/react'
+} from './icons'
 import { QueryClientProvider, useQueries, useQuery } from '@tanstack/react-query'
 import { createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { lazy, Suspense, useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
@@ -663,6 +663,16 @@ function Workspace({ available }: { available: Course[] }) {
     <>
       {!focus && (
         <header className="top">
+          <button
+            type="button"
+            className="search"
+            aria-label="Search your courses"
+            onClick={() => setModal('search')}
+          >
+            <MagnifyingGlassIcon size={14} />
+            <span>Search</span>
+            <kbd>⌘K</kbd>
+          </button>
           <nav aria-label="Courses">
             {visible.map((c) => (
               <To
@@ -684,16 +694,6 @@ function Workspace({ available }: { available: Course[] }) {
           >
             <PlusIcon size={14} />
           </button>
-          <button
-            type="button"
-            className="search"
-            aria-label="Search your courses"
-            onClick={() => setModal('search')}
-          >
-            <MagnifyingGlassIcon size={14} />
-            <span>Search</span>
-            <kbd>⌘K</kbd>
-          </button>
         </header>
       )}
       <main className={focus ? 'workspace focus' : 'workspace'}>
@@ -708,45 +708,47 @@ function Workspace({ available }: { available: Course[] }) {
               onClick={() => setHidden(true)}
             />
             <aside className={hidden ? 'rail closed' : 'rail'} inert={hidden}>
-              <div className="bar">
-                <strong>{label(current)}</strong>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="icon"
-                    title="Collapse all"
-                    onClick={() => setOpen([])}
-                  >
-                    <ArrowsInLineVerticalIcon size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon"
-                    title="Hide sidebar"
-                    onClick={() => setHidden(true)}
-                  >
-                    <SidebarSimpleIcon size={15} />
-                  </button>
+              <div className="railHead">
+                <div className="bar">
+                  <strong>{label(current)}</strong>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="icon"
+                      title="Collapse all"
+                      onClick={() => setOpen([])}
+                    >
+                      <ArrowsInLineVerticalIcon size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon"
+                      title="Hide sidebar"
+                      onClick={() => setHidden(true)}
+                    >
+                      <SidebarSimpleIcon size={15} />
+                    </button>
+                  </div>
                 </div>
+                <To
+                  search={{ course: current.id, home: true }}
+                  after={after}
+                  className="row"
+                  aria-current={home ? 'page' : undefined}
+                >
+                  <HouseIcon size={15} />
+                  <span>Course home</span>
+                </To>
+                <To
+                  search={{ course: current.id, view: 'grades' }}
+                  after={after}
+                  className="row"
+                  aria-current={view === 'grades' ? 'page' : undefined}
+                >
+                  <ChartBarIcon size={15} />
+                  <span>Grades</span>
+                </To>
               </div>
-              <To
-                search={{ course: current.id, home: true }}
-                after={after}
-                className="row"
-                aria-current={home ? 'page' : undefined}
-              >
-                <HouseIcon size={15} />
-                <span>Course home</span>
-              </To>
-              <To
-                search={{ course: current.id, view: 'grades' }}
-                after={after}
-                className="row"
-                aria-current={view === 'grades' ? 'page' : undefined}
-              >
-                <ChartBarIcon size={15} />
-                <span>Grades</span>
-              </To>
               <div className="tree">
                 <Tree
                   folders={modules ?? []}
