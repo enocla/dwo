@@ -286,7 +286,7 @@ export default function Home({
                 {pages.map(([view, name, Icon]) => (
                   <To
                     key={view}
-                    className="tile"
+                    className={view === 'grades' ? 'tile wide' : 'tile'}
                     search={{ course: course.id, view }}
                     after={after}
                   >
