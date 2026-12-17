@@ -2,6 +2,7 @@ import {
   ArrowDownIcon,
   ArrowsInLineVerticalIcon,
   ArrowUpIcon,
+  ChartBarIcon,
   DotsSixVerticalIcon,
   HouseIcon,
   MagnifyingGlassIcon,
@@ -19,7 +20,8 @@ import {
   client,
   content,
   courses,
-  crowdmark,
+  grades,
+  itemKey,
   prefetch,
   flatten,
   label,
@@ -33,8 +35,8 @@ import {
   notifyTabs,
   stored,
   warm,
-  type Assessment,
   type Course,
+  type GradeItem,
   type Entry,
   type Selection,
   type SignInResult,
@@ -43,7 +45,6 @@ import {
   views,
   loadPages,
 } from './data'
-import { CrowdmarkIcon } from './CrowdmarkIcon'
 import Home from './Home'
 import { connect } from './links'
 import { pages } from './nav'
@@ -201,7 +202,7 @@ function Dialog({
 const ordered = (available: Course[], tabs: number[]) =>
   tabs.flatMap((id) => available.find((c) => c.id === id) ?? [])
 const link = (entry: Entry): Selection => ({ course: entry.course.id, file: entry.topic.id })
-// One search result: a course home or page, a Crowdmark assessment, or a file.
+// One search result: a course home or page, a graded assessment, or a file.
 type Hit = {
   key: string
   kind: 0 | 1 | 2
@@ -218,13 +219,6 @@ type Hit = {
 const tagsOf = (course: Course, ...more: string[]) => {
   const name = label(course).toLowerCase()
   return [...name.split(/\s+/), name.replaceAll(' ', ''), ...more]
-}
-const marks: Record<Assessment['status'], string> = {
-  graded: 'Graded',
-  submitted: 'Submitted',
-  missing: 'Missing',
-  open: 'Open',
-  pending: 'Not graded yet',
 }
 function courseHits(course: Course): Hit[] {
   const name = label(course)
@@ -245,28 +239,25 @@ function courseHits(course: Course): Hit[] {
     ),
   ]
 }
-function assessmentHits(course: Course, items: Assessment[]): Hit[] {
+// Every graded assessment, from LEARN or Crowdmark; one with a marked paper opens the paper.
+function gradeHits(course: Course, items: GradeItem[]): Hit[] {
   const name = label(course)
-  return items.flatMap((a) =>
-    a.slug
-      ? [
-          {
-            key: `${course.id}-cm-${a.slug}`,
-            kind: 1 as const,
-            title: a.title,
-            where: `${name} / Crowdmark · ${
-              a.status === 'graded' && a.percent !== null
-                ? `${Math.round(a.percent * 10) / 10}%`
-                : marks[a.status]
-            }`,
-            text: a.title.toLowerCase(),
-            tags: tagsOf(course, 'crowdmark'),
-            search: { course: course.id, view: 'crowdmark', item: a.slug },
-            icon: <CrowdmarkIcon size={15} />,
-          },
-        ]
-      : [],
-  )
+  return items.map((item) => {
+    const percent = item.score?.percent ?? null
+    const slug = item.paper?.resultId ? item.paper.slug : null
+    return {
+      key: `${course.id}-grade-${itemKey(item)}`,
+      kind: 1 as const,
+      title: item.name,
+      where: `${name} / Grades${percent === null ? '' : ` · ${Math.round(percent * 10) / 10}%`}`,
+      text: item.name.toLowerCase(),
+      tags: tagsOf(course, 'grades', 'grade'),
+      search: slug
+        ? { course: course.id, view: 'grades', item: slug }
+        : { course: course.id, view: 'grades' },
+      icon: <ChartBarIcon size={15} />,
+    }
+  })
 }
 function fileHit(entry: Entry): Hit {
   const { course, topic, path } = entry
@@ -284,7 +275,7 @@ function fileHit(entry: Entry): Hit {
   }
 }
 // A stable combine, so TanStack Query hands back the same lists until one changes.
-const assessmentsOf = (all: { data?: { items: Assessment[] }; isPending: boolean }[]) => ({
+const itemsOf = (all: { data?: { items: GradeItem[] }; isPending: boolean }[]) => ({
   items: all.map((q) => q.data?.items ?? []),
   pending: all.some((q) => q.isPending),
 })
@@ -309,22 +300,22 @@ function SearchDialog({
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const scroll = useRef(true)
-  // Each course's Crowdmark assessments, from the same cache the Crowdmark page uses.
+  // Each course's gradebook, from the same cache the Grades page uses.
   const marked = useQueries({
-    queries: list.map((c) => crowdmark(c.id)),
-    combine: assessmentsOf,
+    queries: list.map((c) => grades(c.id)),
+    combine: itemsOf,
   })
   const hits = useMemo(
     () => [
       ...list.flatMap(courseHits),
-      ...list.flatMap((c, i) => assessmentHits(c, marked.items[i] ?? [])),
+      ...list.flatMap((c, i) => gradeHits(c, marked.items[i] ?? [])),
       ...entries.map(fileHit),
     ],
     [list, marked.items, entries],
   )
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
   // With no query, show where you can go in this course, then every file. Otherwise rank
-  // results whose own name matches more of the words first, then pages, Crowdmark and files.
+  // results whose own name matches more of the words first, then pages, grades and files.
   const results = words.length
     ? hits
         .filter((h) =>
@@ -356,7 +347,7 @@ function SearchDialog({
         <input
           type="search"
           aria-label="Search your courses"
-          placeholder="Search pages, Crowdmark and files"
+          placeholder="Search pages, grades and files"
           value={query}
           onChange={(e) => {
             scroll.current = true
@@ -739,13 +730,13 @@ function Workspace({ available }: { available: Course[] }) {
                 <span>Course home</span>
               </To>
               <To
-                search={{ course: current.id, view: 'crowdmark' }}
+                search={{ course: current.id, view: 'grades' }}
                 after={after}
-                className="row homeLink"
-                aria-current={view === 'crowdmark' ? 'page' : undefined}
+                className="row"
+                aria-current={view === 'grades' ? 'page' : undefined}
               >
-                <CrowdmarkIcon size={15} />
-                <span>Crowdmark</span>
+                <ChartBarIcon size={15} />
+                <span>Grades</span>
               </To>
               <div className="tree">
                 <Tree

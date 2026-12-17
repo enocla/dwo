@@ -6,10 +6,48 @@ import {
   PaperclipIcon,
 } from '@phosphor-icons/react'
 import type { UseQueryResult } from '@tanstack/react-query'
-import { type CSSProperties, type ReactNode, useState } from 'react'
+import {
+  type CSSProperties,
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { type Course, download, type File, label, type View } from './data'
 import { pageName } from './nav'
 import { Bar, type Chrome, Failure, To } from './ui'
+
+// A place in the page's bar, after its title, that the page can fill (Grades puts its summary
+// there once the stats scroll away).
+const BarSlot = createContext<HTMLElement | null>(null)
+
+// Shows its children in the bar while `watch` is scrolled up out of sight.
+export function InBar({
+  watch,
+  children,
+}: {
+  watch: RefObject<HTMLElement | null>
+  children: ReactNode
+}) {
+  const slot = useContext(BarSlot)
+  const [away, setAway] = useState(false)
+  useEffect(() => {
+    const el = watch.current
+    if (!el) return
+    // Away only when it's above the scrolled area, not below it.
+    const seen = new IntersectionObserver(
+      ([e]) => setAway(!e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0)),
+      { root: el.closest('.canvas') },
+    )
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [watch])
+  if (!slot || !away) return null
+  return createPortal(children, slot)
+}
 
 export const delay = (i: number) => ({ '--i': Math.min(i, 8) }) as CSSProperties
 
@@ -74,6 +112,7 @@ export function Sheet({
   children: ReactNode
 }) {
   const name = pageName(view)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
     <section className="viewer">
       <Bar
@@ -98,6 +137,7 @@ export function Sheet({
         ) : (
           <strong>{name}</strong>
         )}
+        <div className="barSlot" ref={setSlot} />
       </Bar>
       <div className="canvas page">
         <div className={`sheet${wide ? ' wide' : ''}`}>
@@ -113,7 +153,7 @@ export function Sheet({
             <h1>{title ?? name}</h1>
             {sub && <div className="sub">{sub}</div>}
           </header>
-          {children}
+          <BarSlot.Provider value={slot}>{children}</BarSlot.Provider>
         </div>
       </div>
     </section>

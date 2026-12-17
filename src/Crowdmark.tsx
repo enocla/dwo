@@ -1,13 +1,11 @@
 import { ArrowSquareOutIcon, CheckCircleIcon, LinkSimpleIcon } from '@phosphor-icons/react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BoxKey, type BoxRow, Boxes } from './Boxes'
 import {
   type Annotation,
   type Assessment,
   type Course,
-  crowdmark,
-  crowdmarkChoice,
   crowdmarkCourses,
   label,
   type Result,
@@ -18,10 +16,10 @@ import {
 } from './data'
 import { stats as summarize } from '../lib/crowdmark/stats.ts'
 import { Markdown } from './Markdown'
-import { delay, fmt, Loaded, Meter, Sheet, stamp } from './sheet'
-import { type Chrome, To, when } from './ui'
+import { delay, fmt, Loaded, Sheet, stamp } from './sheet'
+import type { Chrome } from './ui'
 
-const statusNames: Record<Assessment['status'], string> = {
+export const statusNames: Record<Assessment['status'], string> = {
   graded: 'Graded',
   submitted: 'Submitted',
   missing: 'Missing',
@@ -30,7 +28,7 @@ const statusNames: Record<Assessment['status'], string> = {
 }
 
 // Pick the Crowdmark course for a LEARN course by hand, when code and term do not match.
-function Chooser({
+export function Chooser({
   course,
   chosen,
   choose,
@@ -94,86 +92,6 @@ function Chooser({
   )
 }
 
-export default function Crowdmark({
-  course,
-  chrome,
-  item,
-}: {
-  course: Course
-  chrome: Chrome
-  item?: string | number
-}) {
-  const [chosen, setChosen] = useState(() => crowdmarkChoice(course.id))
-  const [choosing, setChoosing] = useState(false)
-  const query = useQuery(crowdmark(course.id))
-  function choose(slug: string | null) {
-    save(`crowdmark-${course.id}`, slug)
-    setChosen(slug)
-    setChoosing(false)
-  }
-  if (item) {
-    const found = query.data?.items.find((a) => a.slug === String(item))
-    if (found?.resultId)
-      return <ResultPage course={course} chrome={chrome} assessment={found} id={found.resultId} />
-    return (
-      <Sheet
-        course={course}
-        chrome={chrome}
-        view="crowdmark"
-        title={found?.title ?? 'Assessment'}
-        learnUrl={found?.crowdmarkUrl}
-        learnLabel="Open in Crowdmark"
-      >
-        <Loaded query={query}>
-          {() => (
-            <p className="muted empty">
-              {found
-                ? `${statusNames[found.status]}. Results show here once marks are sent.`
-                : 'This assessment is not in your Crowdmark course.'}
-            </p>
-          )}
-        </Loaded>
-      </Sheet>
-    )
-  }
-  const data = query.data
-  const linked = data?.course
-  return (
-    <Sheet
-      course={course}
-      chrome={chrome}
-      view="crowdmark"
-      learnUrl={linked?.crowdmarkUrl}
-      learnLabel="Open in Crowdmark"
-      sub={
-        linked && (
-          <>
-            <span className="muted">{linked.name}</span>
-            <button type="button" className="link" onClick={() => setChoosing(!choosing)}>
-              {choosing ? 'Cancel' : 'Not this course?'}
-            </button>
-          </>
-        )
-      }
-    >
-      <Loaded query={query} label="Loading Crowdmark">
-        {(data) =>
-          choosing || !data.course ? (
-            <>
-              {!data.course && !chosen && (
-                <p className="muted empty">No Crowdmark course matched {label(course)}.</p>
-              )}
-              <Chooser course={course} chosen={chosen} choose={choose} />
-            </>
-          ) : (
-            <Overview course={course} items={data.items} />
-          )
-        }
-      </Loaded>
-    </Sheet>
-  )
-}
-
 // How class results read, remembered and shared by the list and every paper: percentages of
 // full marks unless you pick points, and without zeros (mostly students who never wrote)
 // unless you ask for them.
@@ -186,7 +104,7 @@ function usePreference<T>(name: string, fallback: T) {
   }
   return [value, choose] as const
 }
-function useClassView() {
+export function useClassView() {
   const [units, setUnits] = usePreference<Units>('crowdmark-units', 'percent')
   const [noZeros, setNoZeros] = usePreference('crowdmark-no-zeros', true)
   const controls = (
@@ -211,14 +129,14 @@ function useClassView() {
 
 // The class's results, recomputed around your score without the zeros when they're excluded.
 type ClassStats = Stats & { excluded: number }
-function classStats(d: Stats, mine: number | null, noZeros: boolean): ClassStats {
+export function classStats(d: Stats, mine: number | null, noZeros: boolean): ClassStats {
   const kept = noZeros ? d.scores.filter((s) => s !== 0) : d.scores
   const again = kept.length < d.scores.length ? summarize(kept, mine) : null
   return again
     ? { ...d, ...again, scores: kept, excluded: d.scores.length - kept.length }
     : { ...d, excluded: 0 }
 }
-const inUnits = (
+export const inUnits = (
   units: Units,
   value: number | null | undefined,
   outOf: number | null | undefined,
@@ -254,12 +172,12 @@ function UnitSwitch({ units, choose }: { units: Units; choose: (next: Units) => 
 }
 
 // A section's assessments as box plots on one percent scale, in list order.
-function SectionBoxes({
+export function SectionBoxes({
   list,
   byId,
   noZeros,
 }: {
-  list: Assessment[]
+  list: Pick<Assessment, 'id' | 'title'>[]
   byId: Map<string, { data?: Result; isPending: boolean; dataUpdatedAt: number } | undefined>
   noZeros: boolean
 }) {
@@ -309,121 +227,16 @@ function SectionBoxes({
   )
 }
 
-function Overview({ course, items }: { course: Course; items: Assessment[] }) {
-  // Each marked paper carries its class's scores; loading them here also readies the papers.
-  const marked = items.filter((a) => a.resultId)
-  const results = useQueries({ queries: marked.map((a) => resultQuery(a.resultId as string)) })
-  const byId = new Map(marked.map((a, i) => [a.id, results[i]]))
-  const { units, noZeros, controls } = useClassView()
-  if (!items.length) return <p className="muted empty">No assessments yet.</p>
-  const graded = items.filter((a) => a.percent !== null)
-  const average = graded.length
-    ? graded.reduce((sum, a) => sum + (a.percent ?? 0), 0) / graded.length
-    : null
-  const groups = (['test', 'assignment', 'other'] as const)
-    .map((kind) => [kind, items.filter((a) => a.kind === kind)] as const)
-    .filter(([, list]) => list.length)
-  return (
-    <>
-      <div className="stats rise">
-        {average !== null && (
-          <div className="stat lead">
-            <small>Average</small>
-            <strong>{fmt(average, 1)}%</strong>
-            <span>across graded work</span>
-          </div>
-        )}
-        <div className="stat">
-          <small>Graded</small>
-          <strong>{graded.length}</strong>
-          <span>of {items.length}</span>
-        </div>
-        {graded[0] && (
-          <div className="stat">
-            <small>Latest</small>
-            <strong>{fmt(graded[0].percent, 1)}%</strong>
-            <span>{graded[0].title}</span>
-          </div>
-        )}
-      </div>
-      {marked.length > 0 && controls}
-      {groups.map(([kind, list], g) => (
-        <section key={kind} className="group rise" style={delay(g + 1)}>
-          <header>
-            <h2>{kind === 'test' ? 'Tests' : kind === 'assignment' ? 'Assignments' : 'Other'}</h2>
-          </header>
-          <SectionBoxes list={list} byId={byId} noZeros={noZeros} />
-          <ul className="list">
-            {list.map((a) => {
-              const r = byId.get(a.id)?.data
-              const d = r?.distribution && classStats(r.distribution, r.score.points, noZeros)
-              const body = (
-                <>
-                  <span className="what">
-                    <strong>{a.title}</strong>
-                    <span className="meta">
-                      <span className={`badge ${a.status}`}>{statusNames[a.status]}</span>
-                      {byId.get(a.id)?.isPending && <i className="metaSkel" aria-hidden />}
-                      {r?.score.points != null && (
-                        <span className="pts">
-                          {fmt(r.score.points)} / {fmt(r.score.max)}
-                        </span>
-                      )}
-                      {d && <span>Mean {inUnits(units, d.mean, d.outOf ?? r?.score.max)}</span>}
-                      {d?.percentile != null && (
-                        <span>{ordinal(Math.round(d.percentile))} percentile</span>
-                      )}
-                      {d && <span>{d.count} students</span>}
-                      {a.gradedAt ? (
-                        <time dateTime={a.gradedAt}>Marked {when(a.gradedAt)}</time>
-                      ) : (
-                        <>
-                          {a.submittedAt && (
-                            <time dateTime={a.submittedAt}>Submitted {stamp(a.submittedAt)}</time>
-                          )}
-                          {a.due && <time dateTime={a.due}>Due {stamp(a.due)}</time>}
-                        </>
-                      )}
-                    </span>
-                  </span>
-                  {a.percent !== null && (
-                    <>
-                      <Meter percent={a.percent} />
-                      <span className="score">
-                        <strong>{fmt(a.percent, 1)}%</strong>
-                      </span>
-                    </>
-                  )}
-                </>
-              )
-              return (
-                <li key={a.id}>
-                  {a.resultId && a.slug ? (
-                    <To
-                      className="entry assessment"
-                      search={{ course: course.id, view: 'crowdmark', item: a.slug }}
-                    >
-                      {body}
-                    </To>
-                  ) : (
-                    <div className="entry assessment">{body}</div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      ))}
-    </>
-  )
-}
-
 // Crowdmark titles often repeat the term and course ("Fall 2026 CS 245 Midterm").
 const short = (title: string) =>
   title.replace(/^(fall|winter|spring|summer)\s+\d{4}\s+[a-z]{2,6}\s*\d{3}[a-z]?\s+/i, '')
 
 // One assessment's class results in percent, for a section's box plots.
-function percentRow(a: Assessment, r: Result | undefined, noZeros: boolean): BoxRow | null {
+function percentRow(
+  a: Pick<Assessment, 'id' | 'title'>,
+  r: Result | undefined,
+  noZeros: boolean,
+): BoxRow | null {
   const d = r?.distribution && classStats(r.distribution, r.score.points, noZeros)
   const outOf = d?.outOf ?? r?.score.max
   if (!d || !outOf || !d.scores.length) return null
@@ -762,15 +575,20 @@ function PageScan({
   )
 }
 
-function ResultPage({
+// A marked paper: the score, the class's results and the marked pages.
+export function PaperPage({
   course,
   chrome,
-  assessment,
+  title,
+  url,
+  gradedAt,
   id,
 }: {
   course: Course
   chrome: Chrome
-  assessment: Assessment
+  title: string
+  url: string | null
+  gradedAt: string | null
   id: string
 }) {
   const query = useQuery(resultQuery(id))
@@ -783,20 +601,18 @@ function ResultPage({
     void query.refetch()
   }
   useEffect(() => {
-    document.title = `${assessment.title} · ${label(course)} · DWO`
-  }, [assessment, course])
+    document.title = `${title} · ${label(course)} · DWO`
+  }, [title, course])
   return (
     <Sheet
       course={course}
       chrome={chrome}
-      view="crowdmark"
-      title={assessment.title}
-      learnUrl={assessment.crowdmarkUrl}
+      view="grades"
+      title={title}
+      learnUrl={url ?? undefined}
       learnLabel="Open in Crowdmark"
       wide
-      sub={
-        assessment.gradedAt && <span className="muted">Marked {stamp(assessment.gradedAt)}</span>
-      }
+      sub={gradedAt && <span className="muted">Marked {stamp(gradedAt)}</span>}
     >
       <Loaded query={query} label="Loading result">
         {(r) => {
@@ -983,7 +799,7 @@ function ResultPage({
   )
 }
 
-function ordinal(n: number) {
+export function ordinal(n: number) {
   const rules = new Intl.PluralRules('en', { type: 'ordinal' })
   const suffix: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
   return `${n}${suffix[rules.select(n)]}`

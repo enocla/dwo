@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream'
-import type { ReadableStream } from 'node:stream/web'
 import { pipeline } from 'node:stream/promises'
+import type { ReadableStream } from 'node:stream/web'
 import {
   type Ctx,
   cached,
@@ -17,7 +17,7 @@ import { LE, LearnError, LP, origin, type Raw, unavailable } from './client.ts'
 import { learnUrl, proxyPath } from './html.ts'
 import * as n from './normalize.ts'
 import { SessionError } from './session.ts'
-import { ZipWriter, archivePaths } from './zip.ts'
+import { archivePaths, ZipWriter } from './zip.ts'
 
 const id = /^\d{1,12}$/
 
@@ -369,7 +369,8 @@ export const handlers = {
     }
   },
 
-  async grades(ctx) {
+  // LEARN's own gradebook. The grades route merges Crowdmark in (lib/grading/gradebook.ts).
+  async learnGrades(ctx) {
     const { ou } = ctx.params
     const [items, values, categories, final] = await Promise.all([
       ctx.learn.optional<Raw[]>(`${LE}/${ou}/grades/`, []),

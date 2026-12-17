@@ -4,10 +4,11 @@ import Anthropic from '@anthropic-ai/sdk'
 import { type Ctx, clearCache } from '../lib/context.ts'
 import { memoryDocuments } from '../lib/documents.ts'
 import { ApiError } from '../lib/errors.ts'
-import { calculate, cleanOverrides, emptyOverrides } from '../lib/grading/calculate.ts'
+import { calculate, cleanOverrides, emptyOverrides, pieceOf } from '../lib/grading/calculate.ts'
+import { mergeGradebook, sameAssessment } from '../lib/grading/gradebook.ts'
 import { type GradeEntry, keywordMatch } from '../lib/grading/match.ts'
 import { claudeModel, type Model, openCodeModel, parseJson } from '../lib/grading/model.ts'
-import { handlers, sameAssessment } from '../lib/grading/routes.ts'
+import { handlers } from '../lib/grading/routes.ts'
 import { cleanScheme, type Scheme } from '../lib/grading/scheme.ts'
 import { outlineCode, outlineText, searchResults } from '../lib/outline/client.ts'
 import { keys, OutlineSession } from '../lib/outline/session.ts'
@@ -40,7 +41,6 @@ const scheme = (fields: Partial<Scheme>): Scheme => ({
 const entry = (id: string, name: string, percent: number | null, extra = {}): GradeEntry => ({
   id: `learn:${id}`,
   name,
-  source: 'learn',
   category: null,
   points: percent,
   max: 100,
@@ -281,6 +281,11 @@ test('Crowdmark assessments that LEARN also lists are recognized', () => {
   assert.ok(sameAssessment('Assignment 2', 'assignment 2'))
   assert.ok(!sameAssessment('Assignment 1', 'Assignment 10'))
   assert.ok(!sameAssessment('Quiz', 'Quiz 3'))
+  assert.ok(sameAssessment('Midterm Exam', 'Fall 2026 CS 245 Midterm'))
+  assert.ok(sameAssessment('Final Exam', 'Final'))
+  assert.ok(!sameAssessment('Final Exam', 'Final Project'))
+  assert.ok(!sameAssessment('Test 1', 'Fall 2026 MATH 235 Test 2'))
+  assert.ok(!sameAssessment('Midterm Exam', 'Midterm 2'))
 })
 
 test('outline pages become readable text and their links are recognized', () => {
@@ -714,4 +719,193 @@ test('Claude reads JSON with structured outputs and reports failures by kind', a
     claudeModel({ key: undefined }).json(request),
     (e: ApiError) => e.code === 'model_not_configured',
   )
+})
+
+test('the gradebook lists each assessment once, with its LEARN grade and Crowdmark paper', () => {
+  const learnItem = (id: number, name: string, score: unknown = null) => ({
+    id,
+    name,
+    categoryId: null,
+    type: 'Numeric',
+    maxPoints: 100,
+    weight: 10,
+    bonus: false,
+    excluded: false,
+    description: null,
+    score,
+  })
+  const assessment = (id: string, title: string, percent: number | null) => ({
+    id,
+    slug: `${id}-slug`,
+    title,
+    kind: 'test',
+    status: percent === null ? 'pending' : 'graded',
+    percent,
+    due: null,
+    submittedAt: null,
+    gradedAt: percent === null ? null : '2026-11-01T00:00:00.000Z',
+    locked: false,
+    resultId: percent === null ? null : `${id}-result`,
+    crowdmarkUrl: null,
+  })
+  const learn = {
+    available: true,
+    final: null,
+    categories: [],
+    learnUrl: '',
+    items: [learnItem(1, 'Midterm 1'), learnItem(2, 'Assignment 1')],
+  }
+  const { items, available } = mergeGradebook(
+    learn as never,
+    [
+      assessment('a', 'Fall 2026 STAT 231 Midterm 1', 82.5),
+      assessment('b', 'Fall 2026 STAT 231 Bonus Quiz', null),
+    ] as never,
+  )
+  assert.equal(available, true)
+  assert.deepEqual(
+    items.map((i) => [i.key, i.name, i.score?.percent ?? null, i.paper?.resultId ?? null]),
+    [
+      ['learn:1', 'Midterm 1', 82.5, 'a-result'],
+      ['learn:2', 'Assignment 1', null, null],
+      ['crowdmark:b', 'Bonus Quiz', null, null],
+    ],
+  )
+})
+
+test('every item the outline still expects can take a simulated score', () => {
+  const s = scheme({
+    components: [
+      component({ id: 'quizzes', weight: 40, count: 3 }),
+      component({ id: 'final', name: 'Final exam', weight: 60, count: 1 }),
+    ],
+  })
+  const entries = [entry('1', 'Quiz 1', 80)]
+  const matches = { 'learn:1': 'quizzes' }
+  const plain = calculate(s, entries, matches)
+  assert.deepEqual(
+    plain.items.filter((i) => i.future).map((i) => [i.id, i.name, i.percent]),
+    [
+      ['future:quizzes:2', 'quizzes 2', null],
+      ['future:quizzes:3', 'quizzes 3', null],
+      ['future:final:1', 'Final exam', null],
+    ],
+  )
+  assert.equal(plain.remaining, 86.67)
+  const overrides = cleanOverrides({
+    items: { 'future:final:1': { score: 70 }, 'future:quizzes:2': { score: 90 }, 'future:x': {} },
+  })
+  assert.deepEqual(Object.keys(overrides.items), ['future:final:1', 'future:quizzes:2'])
+  const simulated = calculate(s, entries, matches, overrides)
+  assert.deepEqual(simulated.components.find((c) => c.id === 'final')?.items, ['future:final:1'])
+  // Quizzes 85% over two of three, final 70%: 22.67 + 42 of 96.67 graded.
+  assert.equal(simulated.secured, 64.67)
+  assert.equal(simulated.remaining, 13.33)
+})
+
+test('an item split in two parts counts once, by points', () => {
+  const s = scheme({ components: [component({ id: 'assignments', weight: 100, count: 2 })] })
+  const entries = [
+    entry('1', 'Assignment 1', 50),
+    { ...entry('2', 'Assignment 2 (Questions 1-4)', 90), points: 54, max: 60 },
+    { ...entry('3', 'Assignment 2 (Question 5)', 0), points: 0, max: 40 },
+  ]
+  const matches = { 'learn:1': 'assignments', 'learn:2': 'assignments', 'learn:3': 'assignments' }
+  // Kept apart, three items share two slots' weight.
+  const apart = cleanOverrides({ items: { 'learn:3': { with: null } } })
+  assert.deepEqual(apart.items, { 'learn:3': { with: null } })
+  assert.equal(calculate(s, entries, matches, apart).components[0].slots, 3)
+  // The names say they're pieces of Assignment 2, so they count as one without being told.
+  const named = calculate(s, entries, matches)
+  assert.equal(named.components[0].slots, 2)
+  assert.equal(named.items.find((i) => i.id === 'learn:3')?.partByName, true)
+  assert.equal(named.final, 52)
+  // Combining by hand works for names that don't say so.
+  const renamed = entries.map((e) => (e.id === 'learn:3' ? { ...e, name: 'Bonus question' } : e))
+  assert.equal(calculate(s, renamed, matches).components[0].slots, 3)
+  const overrides = cleanOverrides({
+    items: { 'learn:3': { with: 'learn:2' }, 'learn:1': { with: 'learn:1' } },
+  })
+  assert.deepEqual(overrides.items, { 'learn:3': { with: 'learn:2' } })
+  const r = calculate(s, renamed, matches, overrides)
+  const [c] = r.components
+  assert.equal(c.slots, 2)
+  assert.deepEqual(c.items, ['learn:1', 'learn:2', 'learn:3'])
+  const whole = r.items.find((i) => i.id === 'learn:2')
+  assert.deepEqual(
+    [whole?.points, whole?.max, whole?.percent, whole?.parts],
+    [54, 100, 54, ['learn:3']],
+  )
+  assert.equal(r.items.find((i) => i.id === 'learn:3')?.partOf, 'learn:2')
+  // (50 + 54) / 2
+  assert.equal(r.final, 52)
+  assert.equal(r.items.filter((i) => i.future).length, 0)
+})
+
+test('only names that say they are a piece of an assessment count as pieces', () => {
+  const cases: [string, string | null][] = [
+    ['Assignment 5 (Questions 1-4)', 'assignment 5'],
+    ['Assignment 5 (Question 5)', 'assignment 5'],
+    ['Quiz 3 (Q1)', 'quiz 3'],
+    ['Lab 3 (Part 2)', 'lab 3'],
+    ['Project - Part B', 'project'],
+    ['Assignment 5', null],
+    ['Midterm (Section 001)', null],
+    ['Assignment 2 (late)', null],
+    ['Test 1', null],
+  ]
+  for (const [name, base] of cases) assert.equal(pieceOf(name), base, name)
+})
+
+test('pairings set by hand override pairing by name', () => {
+  const item = (id: number, name: string) => ({
+    id,
+    name,
+    categoryId: null,
+    type: 'Numeric',
+    maxPoints: 100,
+    weight: 10,
+    bonus: false,
+    excluded: false,
+    description: null,
+    score: null,
+  })
+  const assessment = (id: string, title: string) => ({
+    id,
+    slug: id,
+    title,
+    kind: 'test',
+    status: 'pending',
+    percent: null,
+    due: null,
+    submittedAt: null,
+    gradedAt: null,
+    locked: false,
+    resultId: null,
+    crowdmarkUrl: null,
+  })
+  const learn = {
+    available: true,
+    final: null,
+    categories: [],
+    learnUrl: '',
+    items: [item(1, 'Midterm'), item(2, 'Term Test')],
+  }
+  const list = [assessment('a', 'Midterm'), assessment('b', 'Written Exam')]
+  const pairs = (links = {}) =>
+    mergeGradebook(learn as never, list as never, links).items.map((i) => [
+      i.key,
+      i.paper?.id ?? null,
+    ])
+  assert.deepEqual(pairs(), [
+    ['learn:1', 'a'],
+    ['learn:2', null],
+    ['crowdmark:b', 'b'],
+  ])
+  // "Written Exam" is the term test; the midterm is kept apart from its namesake.
+  assert.deepEqual(pairs({ b: 2, a: null }), [
+    ['learn:1', null],
+    ['learn:2', 'b'],
+    ['crowdmark:a', 'a'],
+  ])
 })

@@ -50,8 +50,8 @@ export function internal(href: string, course?: number): Selection | null {
   if (url.origin === crowdmark) {
     if (!course) return null
     const assessment = path.match(/^\/student\/assessments\/([a-z0-9][a-z0-9-]{0,119})$/)
-    if (assessment) return { course, view: 'crowdmark', item: assessment[1] }
-    if (/^\/student(\/courses\/[a-z0-9-]+)?$/.test(path)) return { course, view: 'crowdmark' }
+    if (assessment) return { course, view: 'grades', item: assessment[1] }
+    if (/^\/student(\/courses\/[a-z0-9-]+)?$/.test(path)) return { course, view: 'grades' }
     return null
   }
   if (url.origin !== learn) return null

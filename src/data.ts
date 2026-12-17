@@ -325,8 +325,26 @@ export interface Score {
   updatedAt: string | null
   releasedAt: string | null
 }
+// A Crowdmark assessment, when one goes with a grade item: its marked paper and status.
+export interface Paper {
+  id: string
+  slug: string | null
+  kind: 'test' | 'assignment' | 'other'
+  status: 'graded' | 'submitted' | 'missing' | 'open' | 'pending'
+  percent: number | null
+  due: string | null
+  submittedAt: string | null
+  gradedAt: string | null
+  resultId: string | null
+  url: string | null
+}
+// One assessment in the course's gradebook, from LEARN, Crowdmark or both.
 export interface GradeItem {
-  id: number
+  // `learn:<id>` or `crowdmark:<id>`. Missing only in a gradebook cached before it was added.
+  key?: string
+  // LEARN's grade item id, or null for an assessment only Crowdmark lists.
+  id: number | null
+  paper?: Paper | null
   name: string
   categoryId: number | null
   type: string | null
@@ -352,8 +370,17 @@ export interface Grades {
   categories: GradeCategory[]
   items: GradeItem[]
   learnUrl: string
+  // Crowdmark assessments paired by hand: the LEARN item id, or null for none.
+  links?: Record<string, number | null>
+  crowdmark?: {
+    available: boolean
+    course: { id: string; name: string; crowdmarkUrl: string | null } | null
+    chosen: boolean
+    error: string | null
+  }
 }
 export const grades = (id: number) => metadata<Grades>(`${api(id)}/grades`)
+export const itemKey = (item: GradeItem) => item.key ?? `learn:${item.id}`
 
 // The final grade as the course outline defines it (lib/grading on the server).
 export type ComponentKind =
@@ -397,6 +424,9 @@ export interface ItemOverride {
   component?: string | null
   exempt?: boolean
   score?: number | null
+  // Another item's id: this one is a part of it, and the two count as one. null keeps it its
+  // own item when its name makes it look like a part.
+  with?: string | null
 }
 export interface Overrides {
   items: Record<string, ItemOverride>
@@ -407,7 +437,6 @@ export interface Overrides {
 export interface GradeEntry {
   id: string
   name: string
-  source: 'learn' | 'crowdmark'
   category: string | null
   points: number | null
   max: number | null
@@ -419,6 +448,11 @@ export interface CountedItem extends GradeEntry {
   matchedBy: 'you' | 'model' | 'keywords' | null
   exempt: boolean
   dropped: boolean
+  // A placeholder for an item the outline expects that no gradebook lists yet.
+  future?: boolean
+  partOf?: string
+  parts?: string[]
+  partByName?: boolean
 }
 export interface ComponentResult {
   id: string
@@ -479,6 +513,10 @@ export type CourseGrade =
       matchedBy: string | null
       pendingMatches: number
       overrides: Overrides
+      // What the result was calculated from, to recalculate as you try scores. Missing only
+      // in a course grade cached before they were sent.
+      entries?: (GradeEntry & { bonus: boolean; excluded: boolean })[]
+      matches?: Record<string, string | null>
       result: Breakdown
     }
   | {
@@ -728,10 +766,41 @@ export type CrowdmarkList = {
   course: CrowdmarkCourse | null
   items: Assessment[]
 }
-export const crowdmark = (id: number) => {
-  const slug = crowdmarkChoice(id)
-  return metadata<CrowdmarkList>(
-    slug ? `/api/v1/crowdmark/courses/${encodeURIComponent(slug)}` : `${api(id)}/crowdmark`,
+export const crowdmark = (id: number) => metadata<CrowdmarkList>(`${api(id)}/crowdmark`)
+
+// Pair a Crowdmark assessment with a LEARN grade item by hand (null keeps it apart, undefined
+// pairs it by name again). The course grade is recalculated from the new gradebook.
+export async function linkGrades(id: number, crowdmark: string, learn: number | null | undefined) {
+  const res = await fetch(`${api(id)}/grades/links`, {
+    method: 'PUT',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ crowdmark, learn }),
+    redirect: 'error',
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw Error(data?.error?.message || 'Could not save. Try again.')
+  const key = grades(id).queryKey
+  client.setQueryData(key, data as Grades)
+  save(key[0], { time: Date.now(), value: data })
+  await client.refetchQueries({ queryKey: courseGrade(id).queryKey })
+}
+
+// Pick the Crowdmark course for a LEARN course, or null to match by code and term again. The
+// pick is kept on the server, so the gradebook, course grade and papers all use it.
+export async function linkCrowdmark(id: number, course: string | null) {
+  const res = await fetch(`${api(id)}/crowdmark`, {
+    method: 'PUT',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ course }),
+    redirect: 'error',
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw Error(data?.error?.message || 'Could not save. Try again.')
+  save(`crowdmark-${id}`, null)
+  await Promise.all(
+    [grades(id), crowdmark(id), courseGrade(id)].map((q) =>
+      client.refetchQueries({ queryKey: q.queryKey }),
+    ),
   )
 }
 // Page images are signed links that expire after a few hours, so results stay in memory.
@@ -748,8 +817,9 @@ function prefetchPage(id: number, view: View) {
     calendar,
     discussions,
     people,
-    crowdmark,
+    crowdmark: grades,
   } as const
+  if (view === 'grades' || view === 'crowdmark') void client.prefetchQuery(courseGrade(id))
   // Each query has its own data type; prefetching needs none of them.
   void client.prefetchQuery(
     queries[view](id) as unknown as Parameters<typeof client.prefetchQuery>[0],

@@ -9,6 +9,10 @@ export interface ItemOverride {
   exempt?: boolean
   // A what-if score (percent) for an ungraded item, or a corrected one.
   score?: number | null
+  // Another item's id: this one is part of it ("Assignment 5 (Question 5)" of "Assignment 5
+  // (Questions 1-4)"), so the two count as one item, by points when both have them. null keeps
+  // it its own item when its name makes it look like a part.
+  with?: string | null
 }
 export interface ComponentOverride {
   weight?: number
@@ -30,7 +34,9 @@ const finite = (value: unknown, min: number, max: number) => {
     ? n
     : undefined
 }
-const itemId = /^(learn|crowdmark):[\w-]{1,80}$/
+// Gradebook items, and `future:<component>:<n>` for items the outline expects but no
+// gradebook lists yet (so they can be given simulated scores).
+const itemId = /^(?:(?:learn|crowdmark):[\w-]{1,80}|future:[a-z0-9][a-z0-9-]{0,60}:\d{1,3})$/
 const componentId = /^[a-z0-9][a-z0-9-]{0,60}$/
 
 // Checks a client's overrides document. Anything malformed is dropped, not stored.
@@ -45,6 +51,8 @@ export function cleanOverrides(raw: unknown): Overrides {
     else if (typeof o.component === 'string' && componentId.test(o.component))
       item.component = o.component
     if (o.exempt === true) item.exempt = true
+    if (o.with === null) item.with = null
+    else if (typeof o.with === 'string' && o.with !== id && itemId.test(o.with)) item.with = o.with
     const score = finite(o.score, 0, 200)
     if (score !== undefined) item.score = score
     if (Object.keys(item).length) out.items[id] = item
@@ -68,7 +76,6 @@ export function cleanOverrides(raw: unknown): Overrides {
 export interface ItemResult {
   id: string
   name: string
-  source: GradeEntry['source']
   category: string | null
   points: number | null
   max: number | null
@@ -78,6 +85,13 @@ export interface ItemResult {
   matchedBy: 'you' | 'model' | 'keywords' | null
   exempt: boolean
   dropped: boolean
+  // A placeholder for an item the outline expects that no gradebook lists yet.
+  future?: boolean
+  // Set on a part combined into another item, and on that item, its parts.
+  partOf?: string
+  parts?: string[]
+  // The part was found by its name, not set by you.
+  partByName?: boolean
 }
 
 export interface ComponentResult {
@@ -136,6 +150,100 @@ export interface Breakdown extends SchemeResult {
 const round = (n: number, places = 2) => Math.round(n * 10 ** places) / 10 ** places
 
 function assign(scheme: Scheme, entries: GradeEntry[], matches: Matches, overrides: Overrides) {
+  return combine(match(scheme, entries, matches, overrides), overrides)
+}
+
+// A name that says it's one piece of an assessment: "Assignment 5 (Question 5)", "Assignment 5
+// (Questions 1-4)", "Lab 3 (Part 2)", "Project - Part B". Returns the assessment's name.
+const piece =
+  /\s*(?:\((?:(?:questions?|parts?|problems?|pts?)\b|q(?=\d|\b))\.?\s*[\w\s,&+.-]*\)|[-–:,]\s*(?:part|question|problem)\s+[\w-]+)\s*$/i
+export function pieceOf(name: string) {
+  const base = name.replace(piece, '').trim()
+  return base && base !== name.trim() ? base.toLowerCase() : null
+}
+
+// Which item each part belongs to: yours first, then pieces found by name. Pieces of one
+// assessment go with the one named for the whole assessment, else the one worth the most points.
+function partsOf(items: ItemResult[], overrides: Overrides) {
+  const out = new Map<string, { whole: string; byName: boolean }>()
+  const byId = new Map(items.map((i) => [i.id, i]))
+  for (const i of items) {
+    const target = overrides.items[i.id]?.with
+    const whole = target ? byId.get(target) : undefined
+    // Only one level: a part's own parts, and parts of a part, stay separate.
+    if (whole && !overrides.items[whole.id]?.with) out.set(i.id, { whole: whole.id, byName: false })
+  }
+  const groups = new Map<string, ItemResult[]>()
+  for (const i of items) {
+    if (i.future) continue
+    const base = pieceOf(i.name) ?? i.name.trim().toLowerCase()
+    groups.set(base, [...(groups.get(base) ?? []), i])
+  }
+  for (const [base, group] of groups) {
+    if (group.length < 2 || !group.some((i) => pieceOf(i.name))) continue
+    const free = group.filter(
+      (i) => overrides.items[i.id]?.with === undefined && !out.has(i.id) && i.component !== null,
+    )
+    const named = free.find((i) => i.name.trim().toLowerCase() === base)
+    const whole = named ?? [...free].sort((a, b) => (b.max ?? 0) - (a.max ?? 0))[0]
+    if (!whole) continue
+    for (const i of free)
+      if (i !== whole && i.component === whole.component)
+        out.set(i.id, { whole: whole.id, byName: true })
+  }
+  // A whole can't itself be a part.
+  for (const [id, p] of out) if (out.has(p.whole)) out.delete(id)
+  return out
+}
+
+// Parts count as one item with the one they're part of: by points when every graded part has
+// them, else the average of the graded parts' percents.
+function combine(items: ItemResult[], overrides: Overrides): ItemResult[] {
+  const links = partsOf(items, overrides)
+  if (!links.size) return items
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const parts = new Map<string, ItemResult[]>()
+  for (const i of items) {
+    const link = links.get(i.id)
+    if (link) parts.set(link.whole, [...(parts.get(link.whole) ?? []), i])
+  }
+  return items.map((i) => {
+    const link = links.get(i.id)
+    if (link) {
+      const whole = byId.get(link.whole) as ItemResult
+      return {
+        ...i,
+        partOf: whole.id,
+        component: whole.component,
+        dropped: false,
+        ...(link.byName ? { partByName: true } : {}),
+      }
+    }
+    const mine = parts.get(i.id)
+    if (!mine) return i
+    const all = [i, ...mine]
+    const graded = all.filter((p) => p.percent !== null)
+    const byPoints = graded.length > 0 && graded.every((p) => p.points !== null && p.max)
+    const points = byPoints ? graded.reduce((sum, p) => sum + (p.points as number), 0) : null
+    const max = byPoints ? graded.reduce((sum, p) => sum + (p.max as number), 0) : null
+    const percent = i.whatIf
+      ? i.percent
+      : !graded.length
+        ? null
+        : byPoints
+          ? ((points as number) / (max as number)) * 100
+          : graded.reduce((sum, p) => sum + (p.percent as number), 0) / graded.length
+    return {
+      ...i,
+      points: points ?? i.points,
+      max: max ?? i.max,
+      percent,
+      parts: mine.map((p) => p.id),
+    }
+  })
+}
+
+function match(scheme: Scheme, entries: GradeEntry[], matches: Matches, overrides: Overrides) {
   const ids = new Set(scheme.components.map((c) => c.id))
   return entries.map((e): ItemResult => {
     const o = overrides.items[e.id] ?? {}
@@ -155,7 +263,6 @@ function assign(scheme: Scheme, entries: GradeEntry[], matches: Matches, overrid
     return {
       id: e.id,
       name: e.name,
-      source: e.source,
       category: e.category,
       points: e.points,
       max: e.max,
@@ -180,7 +287,7 @@ function evaluate(
   const dropped = new Set<string>()
   const setup = scheme.components.map((c) => {
     const o = overrides.components[c.id] ?? {}
-    const own = items.filter((i) => i.component === c.id)
+    const own = items.filter((i) => i.component === c.id && !i.partOf)
     const exempt = own.filter((i) => i.exempt)
     const count = o.count ?? c.count
     // A component expects at least one item, even before the gradebook lists it.
@@ -229,7 +336,7 @@ function evaluate(
       slots,
       dropLowest,
       exemptTo: c.exemptTo,
-      items: own.map((i) => i.id),
+      items: items.filter((i) => i.component === c.id).map((i) => i.id),
       graded: graded.length,
       average,
       counted,
@@ -284,13 +391,42 @@ function evaluate(
   }
 }
 
+// Placeholders for the items each component still expects ("Final exam", "Quiz 9"), so every
+// future item can hold a simulated score.
+function placeholders(scheme: Scheme, items: ItemResult[], overrides: Overrides): ItemResult[] {
+  return scheme.components.flatMap((c) => {
+    const listed = items.filter((i) => i.component === c.id && !i.partOf).length
+    const count = overrides.components[c.id]?.count ?? c.count ?? 1
+    return Array.from({ length: Math.max(0, count - listed) }, (_, k): ItemResult => {
+      const id = `future:${c.id}:${listed + k + 1}`
+      const o = overrides.items[id] ?? {}
+      const whatIf = typeof o.score === 'number'
+      return {
+        id,
+        name: count === 1 ? c.name : `${c.name} ${listed + k + 1}`,
+        category: null,
+        points: null,
+        max: null,
+        percent: whatIf ? (o.score as number) : null,
+        whatIf,
+        component: c.id,
+        matchedBy: null,
+        exempt: !!o.exempt,
+        dropped: false,
+        future: true,
+      }
+    })
+  })
+}
+
 export function calculate(
   scheme: Scheme,
   entries: GradeEntry[],
   matches: Matches,
   overrides: Overrides = emptyOverrides(),
 ): Breakdown {
-  const items = assign(scheme, entries, matches, overrides)
+  const listed = assign(scheme, entries, matches, overrides)
+  const items = [...listed, ...placeholders(scheme, listed, overrides)]
   const main: Record<string, number> = {}
   for (const c of scheme.components) main[c.id] = overrides.components[c.id]?.weight ?? c.weight
   const options = [

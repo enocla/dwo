@@ -1,7 +1,6 @@
 import {
   ArrowSquareOutIcon,
   CaretDownIcon,
-  ChatCircleTextIcon,
   ClockIcon,
   EnvelopeSimpleIcon,
   HourglassIcon,
@@ -13,10 +12,8 @@ import {
 } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import Crowdmark from './Crowdmark'
-import { CourseGrade } from './CourseGrade'
-import { CrowdmarkIcon } from './CrowdmarkIcon'
-import { delay, Files, fmt, future, Loaded, matches, Meter, Search, Sheet, stamp } from './sheet'
+import Grades from './Grades'
+import { delay, Files, fmt, future, Loaded, matches, Search, Sheet, stamp } from './sheet'
 import {
   type Announcement,
   announcements,
@@ -26,11 +23,7 @@ import {
   type CalendarEvent,
   type Course,
   calendar,
-  crowdmark,
   discussions,
-  type GradeItem,
-  type Grades as GradeData,
-  grades,
   label,
   type Person,
   type Post,
@@ -38,7 +31,6 @@ import {
   posts,
   type Quiz,
   quizzes,
-  type Score,
   type Selection,
   type View,
 } from './data'
@@ -159,192 +151,6 @@ function AnnouncementPage({
         <Files files={item.attachments} />
       </article>
     </Sheet>
-  )
-}
-
-// Crowdmark assessments are usually also LEARN grade items with the same name.
-const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
-function ScoreCell({ score, max }: { score: Score | null; max?: number | null }) {
-  if (!score || (score.points === null && !score.displayed)) return <span className="muted">–</span>
-  return (
-    <span className="score">
-      <strong>{score.displayed ?? `${fmt(score.points)} / ${fmt(score.max ?? max)}`}</strong>
-      {score.percent !== null && <small>{fmt(score.percent, 1)}%</small>}
-    </span>
-  )
-}
-function GradeRow({ item, course, paper }: { item: GradeItem; course: number; paper?: string }) {
-  const [open, setOpen] = useState(false)
-  const notes = item.score?.comments || item.description
-  return (
-    <li className={`grade${item.score?.points === null || !item.score ? ' ungraded' : ''}`}>
-      <div className="gradeLine">
-        <span className="name">
-          {notes ? (
-            <button
-              type="button"
-              className="toggle"
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-            >
-              {item.name}
-              <ChatCircleTextIcon size={13} />
-            </button>
-          ) : (
-            item.name
-          )}
-          {item.bonus && <span className="badge">Bonus</span>}
-          {item.excluded && <span className="badge muted">Not counted</span>}
-          {paper && (
-            <To
-              className="paper"
-              title="Marked paper on Crowdmark"
-              search={{ course, view: 'crowdmark', item: paper }}
-            >
-              <CrowdmarkIcon size={13} />
-              Paper
-            </To>
-          )}
-        </span>
-        <Meter percent={item.score?.percent ?? null} />
-        <ScoreCell score={item.score} max={item.maxPoints} />
-        <span className="weight">
-          {item.score?.weighted !== null && item.score?.weighted !== undefined
-            ? `${fmt(item.score.weighted)} / ${fmt(item.score.weightedMax)}`
-            : item.weight
-              ? `${fmt(item.weight)}%`
-              : ''}
-        </span>
-      </div>
-      {open && notes && (
-        <div className="notes">
-          {item.score?.comments && <Prose html={item.score.comments} course={course} />}
-          {item.description && <Prose className="muted" html={item.description} course={course} />}
-        </div>
-      )}
-    </li>
-  )
-}
-function Grades({ course, chrome }: PageProps) {
-  const query = useQuery(grades(course.id))
-  const papers = useQuery(crowdmark(course.id))
-  const paperFor = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const a of papers.data?.items ?? [])
-      if (a.resultId && a.slug) map.set(key(a.title), a.slug)
-    return (name: string) => map.get(key(name))
-  }, [papers.data])
-  return (
-    <Sheet course={course} chrome={chrome} view="grades" learnUrl={query.data?.learnUrl}>
-      <CourseGrade course={course.id} />
-      <Loaded query={query}>
-        {(data) => <GradeBook data={data} course={course.id} paperFor={paperFor} />}
-      </Loaded>
-    </Sheet>
-  )
-}
-function GradeBook({
-  data,
-  course,
-  paperFor,
-}: {
-  data: GradeData
-  course: number
-  paperFor: (name: string) => string | undefined
-}) {
-  if (!data.available)
-    return <p className="muted empty">Grades are not available for this course.</p>
-  const groups = [
-    ...data.categories.map((c) => ({
-      category: c,
-      items: data.items.filter((i) => i.categoryId === c.id),
-    })),
-    {
-      category: null,
-      items: data.items.filter((i) => !data.categories.some((c) => c.id === i.categoryId)),
-    },
-  ].filter((g) => g.items.length || g.category?.score)
-  // What the graded work so far adds up to. LEARN's category totals count ungraded items as
-  // zero, so this adds up each graded item by its weight in the final grade instead, or by
-  // points in a gradebook without weights.
-  const scored = data.items.filter(
-    (i) =>
-      !i.bonus &&
-      !i.excluded &&
-      i.score?.points !== null &&
-      i.score?.points !== undefined &&
-      i.score.max,
-  )
-  const weighted = scored.some((i) => i.weight)
-  const earned = scored.reduce(
-    (sum, i) =>
-      sum +
-      (weighted
-        ? ((i.weight ?? 0) * (i.score?.points ?? 0)) / (i.score?.max ?? 1)
-        : (i.score?.points ?? 0)),
-    0,
-  )
-  const counted = scored.reduce(
-    (sum, i) => sum + (weighted ? (i.weight ?? 0) : (i.score?.max ?? 0)),
-    0,
-  )
-  const graded = data.items.filter((i) => i.score && i.score.points !== null).length
-  return (
-    <>
-      <div className="stats rise">
-        {data.final?.percent !== null && data.final?.percent !== undefined ? (
-          <div className="stat lead">
-            <small>Final grade</small>
-            <strong>{data.final.displayed ?? `${fmt(data.final.percent, 1)}%`}</strong>
-          </div>
-        ) : counted > 0 ? (
-          <div className="stat lead">
-            <small>So far</small>
-            <strong>{fmt((earned / counted) * 100, 1)}%</strong>
-            <span>
-              {fmt(earned, 1)} of {fmt(counted, 1)} {weighted ? 'weighted ' : ''}points graded
-            </span>
-          </div>
-        ) : null}
-        {counted > 0 && weighted && (
-          <div className="stat">
-            <small>Counted</small>
-            <strong>{fmt(counted, 1)}%</strong>
-            <span>of the final grade</span>
-          </div>
-        )}
-        <div className="stat">
-          <small>Graded</small>
-          <strong>{graded}</strong>
-          <span>of {data.items.length} items</span>
-        </div>
-      </div>
-      {groups.map(({ category, items }, i) => (
-        <section key={category?.id ?? 'other'} className="group rise" style={delay(i + 1)}>
-          <header>
-            <h2>{category?.name ?? (data.categories.length ? 'Other' : 'Items')}</h2>
-            {category?.weight ? (
-              <span className="muted">{fmt(category.weight)}% of final</span>
-            ) : null}
-            {category?.dropLowest || category?.dropHighest ? (
-              <span className="badge muted">
-                Drops {category.dropLowest ? `lowest ${category.dropLowest}` : ''}
-                {category.dropLowest && category.dropHighest ? ', ' : ''}
-                {category.dropHighest ? `highest ${category.dropHighest}` : ''}
-              </span>
-            ) : null}
-            {category?.score?.percent !== null && category?.score?.percent !== undefined && (
-              <span className="total">{fmt(category.score.percent, 1)}%</span>
-            )}
-          </header>
-          <ul className="grades">
-            {items.map((item) => (
-              <GradeRow key={item.id} item={item} course={course} paper={paperFor(item.name)} />
-            ))}
-          </ul>
-        </section>
-      ))}
-    </>
   )
 }
 
@@ -987,7 +793,8 @@ export default function Page({
       return <Calendar {...props} />
     case 'people':
       return <People {...props} />
+    // Crowdmark used to be its own page; its assessments are in the gradebook now.
     case 'crowdmark':
-      return <Crowdmark {...props} />
+      return <Grades {...props} />
   }
 }

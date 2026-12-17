@@ -648,6 +648,43 @@ svg[viewBox="0 0 256 256"] > * {
 .crumbs span svg {
   color: var(--ink-subtle);
 }
+.barSlot {
+  display: contents;
+}
+.barSummary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-left: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--tonal);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  animation: rise var(--fast) ease-out;
+}
+.barSummary > div {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+}
+.barSummary small {
+  font-size: 11px;
+  color: var(--ink-subtle);
+}
+.barSummary b {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink);
+}
+.barSummary.projected > div:first-child b {
+  color: var(--accent);
+}
+@media (max-width: 640px) {
+  .barSummary > div:not(:first-child) {
+    display: none;
+  }
+}
 .crumbs strong {
   color: var(--ink);
   overflow: hidden;
@@ -2066,26 +2103,14 @@ button.entry:hover {
   padding: 0 14px 14px;
 }
 
-/* Course grade from the outline */
-.courseGrade {
-  margin-top: 0;
-  margin-bottom: 36px;
-}
-.courseGrade > .skeleton {
-  padding: 0;
-  gap: 10px;
-}
-.courseGrade > .skeleton i {
-  height: 72px;
-}
-.courseGrade .sources {
+/* Grades: the gradebook, the outline's weights and Crowdmark papers in one list */
+.gradesPage .sources {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: auto;
   min-width: 0;
 }
-.courseGrade .sources a {
+.gradesPage .sources a {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -2094,13 +2119,26 @@ button.entry:hover {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.courseGrade .sources a:hover {
+.gradesPage .sources a:hover {
   color: var(--ink);
+}
+.reading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
 }
 .notice {
   display: grid;
   gap: 10px;
   justify-items: start;
+  margin-top: 16px;
   padding: 14px 16px;
   border: 1px solid var(--hairline-soft);
   border-radius: 12px;
@@ -2119,8 +2157,8 @@ button.entry:hover {
   width: 100%;
 }
 .paste textarea,
-.courseGrade select,
-.courseGrade input[type="number"] {
+.gradesPage select,
+.gradesPage input[type="number"] {
   border: 1px solid var(--hairline-soft);
   border-radius: 8px;
   background: var(--canvas);
@@ -2137,8 +2175,8 @@ button.entry:hover {
   line-height: 19px;
 }
 .paste textarea:focus,
-.courseGrade select:focus,
-.courseGrade input[type="number"]:focus {
+.gradesPage select:focus,
+.gradesPage input[type="number"]:focus {
   outline: 0;
   border-color: var(--ink-subtle);
 }
@@ -2169,79 +2207,121 @@ button.entry:hover {
   gap: 8px 12px;
   margin-top: 12px;
 }
-.grades.components {
-  margin-top: 14px;
-}
-.gradeLine .toggle .flip {
-  transform: rotate(180deg);
-}
-.courseGrade .weight {
-  white-space: nowrap;
-}
-.courseGrade .gradeLine {
-  grid-template-columns: minmax(0, 1fr) 96px 72px 136px;
-}
-.courseGrade .items {
-  display: grid;
-  margin: 0 14px 10px;
-  border-top: 1px solid var(--hairline-soft);
-}
-.uncounted {
-  margin-top: 10px;
-}
-.uncounted summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  list-style: none;
-}
-.uncounted summary::-webkit-details-marker {
-  display: none;
-}
-.uncounted .grades {
-  margin-top: 8px;
-  padding: 0 14px;
-}
-.gradeItem {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 84px auto 150px;
-  align-items: center;
-  gap: 12px;
-  min-height: 42px;
-  padding: 4px 0;
-  font-size: 14px;
-}
-.gradeItem + .gradeItem {
-  border-top: 1px solid var(--hairline-soft);
-}
-.gradeItem .name {
+.gradeMeta {
   display: flex;
+  flex-basis: 100%;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+  gap: 2px 10px;
+  font-size: 12px;
+  color: var(--ink-subtle);
+  font-variant-numeric: tabular-nums;
 }
-.gradeItem.dropped .name,
-.gradeItem.exempt .name {
+.grade.dropped .title,
+.grade.exempt .title {
   color: var(--ink-subtle);
 }
-.gradeItem.exempt .name {
+.grade.exempt .title {
   text-decoration: line-through;
 }
-.gradeItem input[type="number"] {
-  width: 84px;
+.simSlider {
+  width: 100%;
+  min-width: 0;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  opacity: 0.35;
+  cursor: pointer;
+  transition: opacity var(--fast);
+}
+.simSlider:hover,
+.simSlider:focus-visible,
+.simSlider.set {
+  opacity: 1;
+}
+.simSlider:disabled {
+  opacity: 0.2;
+  cursor: default;
+}
+.sim {
+  align-items: center;
+  gap: 3px;
+}
+.sim input {
+  width: 58px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 6px;
   text-align: right;
   font-size: 13px;
+  -moz-appearance: textfield;
 }
-.gradeItem input.set {
+.sim input::-webkit-inner-spin-button,
+.sim input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.sim input.set {
   border-color: var(--accent);
   color: var(--accent);
 }
-.gradeItem select {
-  width: 150px;
+.sim .clear {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  color: var(--ink-subtle);
+}
+.sim .clear:hover {
+  background: var(--tonal);
+  color: var(--ink);
+}
+.simNote {
+  margin: 8px 0 0;
+  color: var(--accent);
+}
+.gradeTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 4px 0 14px;
+}
+.gradeTools .btn[aria-pressed="true"] {
+  background: var(--tonal);
+  color: var(--ink);
+}
+.configure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin: 10px 0 12px;
+}
+.configure .field {
+  gap: 3px;
+}
+.configure .field span {
+  font-size: 11px;
+}
+.configure .field input {
+  width: 84px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.configure .link {
+  height: 30px;
+}
+.adjust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 0 14px 10px;
+}
+.adjust select {
   height: 28px;
   padding: 0 6px;
   font-size: 13px;
@@ -2260,7 +2340,7 @@ button.entry:hover {
 .rules {
   display: grid;
   gap: 6px;
-  margin-top: 14px;
+  margin-top: 18px;
 }
 .rules li {
   display: flex;
@@ -2271,10 +2351,17 @@ button.entry:hover {
 .gradeFooter {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 10px;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 18px;
 }
-.courseGrade > .error {
+.crowdmarkLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+.gradesPage > .error {
   margin-top: 8px;
 }
 
@@ -2457,16 +2544,7 @@ a.event:hover {
   color: var(--ink-subtle);
 }
 
-/* Crowdmark */
-.assessment {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px 72px;
-  align-items: center;
-  gap: 16px;
-}
-.assessment .what .meta {
-  margin-top: 4px;
-}
+/* Crowdmark papers and class results */
 .summary {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
@@ -2616,8 +2694,7 @@ a.event:hover {
 .boxPanel.pending {
   display: grid;
 }
-.boxPanel.pending i,
-.metaSkel {
+.boxPanel.pending i {
   display: block;
   border-radius: 6px;
   background:
@@ -2651,11 +2728,6 @@ a.event:hover {
   width: 220px;
   height: 10px;
   margin: 6px 0 4px;
-}
-.metaSkel {
-  display: inline-block;
-  width: 190px;
-  height: 10px;
 }
 .boxPanel .boxes {
   color: var(--ink-muted);
@@ -2934,32 +3006,17 @@ a.event:hover {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 12px;
   }
-  .gradeLine .meter {
+  .gradeLine .meter,
+  .gradeLine .simSlider {
     grid-column: 1 / -1;
     grid-row: 2;
   }
   .gradeLine .weight {
     display: none;
   }
-  .courseGrade .gradeLine {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .courseGrade .sources {
+  .crowdmarkLink {
     margin-left: 0;
   }
-  .gradeItem {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px 10px;
-    padding: 8px 0;
-  }
-  .gradeItem select {
-    width: auto;
-    min-width: 0;
-  }
-  .assessment {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .assessment .meter,
   .wide-only {
     display: none;
   }

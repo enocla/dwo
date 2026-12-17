@@ -5,7 +5,6 @@ import type { Component, Scheme } from './scheme.ts'
 export interface GradeEntry {
   id: string
   name: string
-  source: 'learn' | 'crowdmark'
   category: string | null
   points: number | null
   max: number | null

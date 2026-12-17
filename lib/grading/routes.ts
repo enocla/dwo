@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto'
 import type { Ctx, Handler } from '../context.ts'
-import { handlers as crowdmarkHandlers } from '../crowdmark/routes.ts'
 import type { Documents } from '../documents.ts'
 import { ApiError, badRequest } from '../errors.ts'
 import { readJson } from '../http.ts'
 import { LE, type Raw } from '../learn/client.ts'
 import * as n from '../learn/normalize.ts'
-import { courses, handlers as learnHandlers } from '../learn/routes.ts'
+import { courses } from '../learn/routes.ts'
 import { outlineCode, outlineText, titleOf, viewUrl } from '../outline/client.ts'
 import { calculate, cleanOverrides, emptyOverrides, type Overrides } from './calculate.ts'
+import { gradebook, type Links, linksKey, sameAssessment } from './gradebook.ts'
 import { type GradeEntry, type Matches, modelMatch } from './match.ts'
 import { cleanScheme, type Scheme, schemePrompt, schemeSchema } from './scheme.ts'
 
@@ -56,69 +56,28 @@ function documents(ctx: Ctx): Documents {
 
 // ---- Gradebook ----
 
-const tokens = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/([a-z])(\d)/g, '$1 $2')
-    .replace(/(\d)([a-z])/g, '$1 $2')
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-// A Crowdmark assessment that is also a LEARN grade item ("Midterm 1" and "Midterm 1 (STAT 231)").
-export function sameAssessment(a: string, b: string) {
-  const x = new Set(tokens(a))
-  const y = new Set(tokens(b))
-  const [small, large] = x.size <= y.size ? [x, y] : [y, x]
-  if (!small.size) return false
-  if (![...small].every((t) => large.has(t))) return false
-  return small.size === large.size || small.size >= 2
-}
-
-// LEARN grade items, plus Crowdmark assessments LEARN doesn't list. When both have one, the
-// LEARN item counts, with Crowdmark's score while LEARN has none.
-export async function gradebook(ctx: Ctx): Promise<GradeEntry[]> {
-  const [grades, crowdmark] = await Promise.all([
-    learnHandlers.grades(ctx) as Promise<ReturnType<typeof n.grades> & { available: boolean }>,
-    (crowdmarkHandlers.courseCrowdmark(ctx) as Promise<{ items: Raw[] }>).catch(() => ({
-      items: [] as Raw[],
-    })),
-  ])
-  const categories = new Map(grades.categories.map((c) => [c.id, c.name]))
-  const entries: GradeEntry[] = grades.items
-    .filter((i) => i.id !== null && i.name)
-    .map((i) => ({
-      id: `learn:${i.id}`,
-      name: i.name,
-      source: 'learn' as const,
-      category: (i.categoryId !== null && categories.get(i.categoryId)) || null,
-      points: i.score?.points ?? null,
-      max: i.score?.max ?? i.maxPoints ?? null,
-      percent:
-        i.score?.points !== null && i.score?.points !== undefined && (i.score.max ?? i.maxPoints)
-          ? (i.score.points / ((i.score.max ?? i.maxPoints) as number)) * 100
-          : null,
-      bonus: !!i.bonus,
-      excluded: !!i.excluded,
-    }))
-  for (const a of crowdmark.items) {
-    if (!a?.id || !a.title) continue
-    const twin = entries.find((e) => e.source === 'learn' && sameAssessment(e.name, a.title))
-    if (twin) {
-      if (twin.percent === null && typeof a.percent === 'number') twin.percent = a.percent
-      continue
-    }
-    entries.push({
-      id: `crowdmark:${String(a.id).slice(0, 80)}`,
-      name: a.title,
-      source: 'crowdmark',
-      category: null,
-      points: null,
-      max: null,
-      percent: typeof a.percent === 'number' ? a.percent : null,
-      bonus: false,
-      excluded: false,
+// The merged gradebook as the calculator sees it.
+async function entries(ctx: Ctx): Promise<GradeEntry[]> {
+  const book = await gradebook(ctx)
+  const categories = new Map(book.categories.map((c) => [c.id, c.name]))
+  return book.items
+    .filter((i) => i.name)
+    .map((i) => {
+      const max = i.score?.max ?? i.maxPoints ?? null
+      const points = i.score?.points ?? null
+      return {
+        id: i.key,
+        name: i.name,
+        category:
+          (i.categoryId !== null && categories.get(i.categoryId)) ||
+          (i.paper && i.paper.kind !== 'other' ? i.paper.kind : null),
+        points,
+        max,
+        percent: points !== null && max ? (points / max) * 100 : (i.score?.percent ?? null),
+        bonus: i.bonus,
+        excluded: i.excluded,
+      }
     })
-  }
-  return entries
 }
 
 // ---- Outline ----
@@ -304,12 +263,12 @@ const expected = [
 ]
 async function courseGrade(ctx: Ctx, { force = false, refetch = false } = {}) {
   const { ou } = ctx.params
-  const [entries, overrides] = await Promise.all([gradebook(ctx), loadOverrides(ctx, ou)])
+  const [items, overrides] = await Promise.all([entries(ctx), loadOverrides(ctx, ou)])
   let outline: OutlineDoc | null = null
   try {
     outline = await loadOutline(ctx, ou, refetch)
     const scheme = await loadScheme(ctx, ou, outline, force)
-    const { doc, pending } = await loadMatches(ctx, ou, scheme, entries)
+    const { doc, pending } = await loadMatches(ctx, ou, scheme, items)
     return {
       status: 'ready',
       courseId: Number(ou),
@@ -320,7 +279,10 @@ async function courseGrade(ctx: Ctx, { force = false, refetch = false } = {}) {
       matchedBy: doc.model,
       pendingMatches: pending,
       overrides,
-      result: calculate(scheme.scheme, entries, doc.matches, overrides),
+      // What the result was calculated from, so a client can recalculate as you try scores.
+      entries: items,
+      matches: doc.matches,
+      result: calculate(scheme.scheme, items, doc.matches, overrides),
     }
   } catch (error) {
     if (!(error instanceof ApiError) || !expected.includes(error.code)) throw error
@@ -334,7 +296,7 @@ async function courseGrade(ctx: Ctx, { force = false, refetch = false } = {}) {
       outline: outline && outlineMeta(outline),
       outlineUrl: code ? viewUrl(code) : null,
       overrides,
-      items: entries,
+      items,
     }
   }
 }
@@ -350,6 +312,40 @@ async function body(ctx: Ctx) {
 }
 
 export const handlers = {
+  // LEARN's gradebook with Crowdmark's assessments merged in.
+  async grades(ctx) {
+    return gradebook(ctx)
+  },
+
+  // Pair a Crowdmark assessment with a LEARN grade item by hand: {"crowdmark": id, "learn": n},
+  // "learn": null to keep it apart, or no "learn" to pair it by name again.
+  async gradesLink(ctx) {
+    const input = await body(ctx)
+    const crowdmark = input.crowdmark
+    if (typeof crowdmark !== 'string' || !/^[\w-]{1,80}$/.test(crowdmark))
+      throw badRequest('crowdmark must be a Crowdmark assessment id.')
+    const learn = input.learn
+    if (
+      learn !== undefined &&
+      learn !== null &&
+      !(Number.isInteger(learn) && (learn as number) > 0)
+    )
+      throw badRequest('learn must be a LEARN grade item id, null, or left out.')
+    const docs = documents(ctx)
+    const key = linksKey(ctx.params.ou)
+    const links: Links = { ...((await docs.read<Links>(key)) ?? {}) }
+    if (learn === undefined) delete links[crowdmark]
+    else {
+      // One assessment per LEARN item.
+      for (const [id, item] of Object.entries(links))
+        if (learn !== null && item === learn) delete links[id]
+      links[crowdmark] = learn as number | null
+    }
+    if (Object.keys(links).length) await docs.write(key, links)
+    else await docs.remove(key)
+    return gradebook(ctx)
+  },
+
   async outline(ctx) {
     const doc = await loadOutline(ctx, ctx.params.ou, ctx.query.get('refresh') === '1')
     return { ...doc, length: doc.text.length }
