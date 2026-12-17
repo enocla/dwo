@@ -30,6 +30,7 @@ import {
   logout,
   pdf,
   save,
+  savePlace,
   remember,
   restoreSession,
   notifyTabs,
@@ -614,6 +615,14 @@ function Workspace({ available }: { available: Course[] }) {
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
+  // Remember where you are in this course, for when you switch back to it.
+  useEffect(() => {
+    if (!current || params.course !== current.id) return
+    const item = params.item
+    if (view) savePlace(current.id, item === undefined || item === '' ? { view } : { view, item })
+    else if (selected) savePlace(current.id, { file: selected.topic.id })
+    else if (home) savePlace(current.id, { home: true })
+  }, [current, params.course, params.item, view, selected, home])
   useEffect(() => {
     if (!current) return
     save('last', current.id)

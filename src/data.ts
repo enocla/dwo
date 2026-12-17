@@ -22,9 +22,21 @@ export type Selection = {
   view?: View
   item?: string | number
 }
-// The canonical place a course opens: its last file, or its home page.
+// Where you last were in a course: a page (and what was open on it), a file, or its home.
+export type Place = Omit<Selection, 'course'>
+export function savePlace(course: number, place: Place) {
+  save(`place-${course}`, place)
+}
+// Where a course opens, so switching courses goes back to where you were: the last place,
+// else its last file, else its home page.
 export function target(course: number): Selection {
-  const file = stored(`selected-${course}`, 0)
+  const place = stored<Place | null>(`place-${course}`, null)
+  if (place?.view && views.includes(place.view))
+    return place.item === undefined
+      ? { course, view: place.view }
+      : { course, view: place.view, item: place.item }
+  if (place?.home) return { course, home: true }
+  const file = place?.file ?? stored(`selected-${course}`, 0)
   return file ? { course, file } : { course, home: true }
 }
 export interface Course {
