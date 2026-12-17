@@ -19,6 +19,39 @@ export function browserEnv() {
   )
 }
 
+export type AdfsProgress = { emailSent: boolean; passwordSent: boolean }
+
+// Fill Waterloo's own ADFS POST form: the email once, then the password once.
+export async function fillAdfs(
+  page: Page,
+  { EMAIL, PASSWORD }: Credentials,
+  progress: AdfsProgress,
+): Promise<'unexpected_login_page' | null> {
+  if (new URL(page.url()).origin !== adfs || !EMAIL || !PASSWORD) return null
+  const form = page.locator('form').filter({ has: page.locator('input:visible') })
+  const password = form.locator('input[type="password"]:visible')
+  const account = form.locator('input[name="UserName"]:visible')
+  const submitPassword =
+    progress.emailSent && !progress.passwordSent && (await password.isVisible())
+  const submitEmail = !progress.emailSent && (await account.isVisible())
+  if (!submitEmail && !submitPassword) return null
+  const field = submitEmail ? account : password
+  const valid = await field.evaluate(
+    (el: HTMLInputElement) =>
+      location.origin === 'https://adfs.uwaterloo.ca' &&
+      el.form?.method === 'post' &&
+      new URL(el.form.action).origin === location.origin,
+  )
+  if (!valid) return 'unexpected_login_page'
+  await field.fill(submitEmail ? EMAIL : PASSWORD, { timeout: 5000 })
+  if (submitEmail) progress.emailSent = true
+  else progress.passwordSent = true
+  await page
+    .getByRole('button', { name: submitEmail ? 'Next' : 'Sign in', exact: true })
+    .click({ timeout: 10000 })
+  return null
+}
+
 export async function signIn(
   page: Page,
   { EMAIL, PASSWORD }: Credentials,
@@ -27,8 +60,7 @@ export async function signIn(
 ) {
   const deadline = Date.now() + timeout
   await page.goto(`${learn}/d2l/home`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-  let emailSent = false
-  let passwordSent = false
+  const progress = { emailSent: false, passwordSent: false }
   let sawDuo = false
   while (Date.now() < deadline) {
     const { origin, pathname, hostname } = new URL(page.url())
@@ -37,29 +69,9 @@ export async function signIn(
 
     if (hostname.endsWith('.duosecurity.com') && !hostname.startsWith('sso-')) sawDuo = true
     if (remember && sawDuo) await rememberDevice(page)
-    if (origin === adfs && pathname.startsWith('/adfs/ls/') && EMAIL && PASSWORD) {
-      // Only fill Waterloo's own POST form, once per interactive sign-in.
-      const form = page.locator('form').filter({ has: page.locator('input:visible') })
-      const password = form.locator('input[type="password"]:visible')
-      const account = form.locator('input[name="UserName"]:visible')
-      const submitPassword = emailSent && !passwordSent && (await password.isVisible())
-      const submitEmail = !emailSent && (await account.isVisible())
-      if (submitEmail || submitPassword) {
-        const field = submitEmail ? account : password
-        const valid = await field.evaluate(
-          (el: HTMLInputElement) =>
-            location.origin === 'https://adfs.uwaterloo.ca' &&
-            el.form?.method === 'post' &&
-            new URL(el.form.action).origin === location.origin,
-        )
-        if (!valid) return 'unexpected_login_page'
-        await field.fill(submitEmail ? EMAIL : PASSWORD, { timeout: 5000 })
-        if (submitEmail) emailSent = true
-        else passwordSent = true
-        await page
-          .getByRole('button', { name: submitEmail ? 'Next' : 'Sign in', exact: true })
-          .click({ timeout: 10000 })
-      }
+    if (origin === adfs && pathname.startsWith('/adfs/ls/')) {
+      const filled = await fillAdfs(page, { EMAIL, PASSWORD }, progress)
+      if (filled) return filled
     }
     await page.waitForTimeout(350)
   }

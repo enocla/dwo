@@ -16,6 +16,7 @@ const workerFiles = [
   'targets.ts',
   'browser.ts',
   'interaction.ts',
+  'outline.ts',
   'package.json',
   'pnpm-lock.yaml',
 ]
@@ -108,6 +109,7 @@ export interface WorkerState {
   started?: number
   expiresAt?: string
   cookies?: { name: string; value: string }[]
+  steps?: string[]
   error?: string
   [key: string]: unknown
 }

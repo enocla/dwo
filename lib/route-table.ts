@@ -1,8 +1,9 @@
 // Every /api/v1 route, with no handler code, so the dev server can share the workspace scope.
-// `workspace` routes are read-only and may be read with the browser cookie (lib/browser-auth.ts)
-// or through the local dev proxy (dev-access.ts). All other routes need the API key.
+// `workspace` routes may be used with the browser cookie (lib/browser-auth.ts) or through the
+// local dev proxy (dev-access.ts). They read course data, except the few that save the owner's
+// course-grade settings. All other routes need the API key.
 
-type Method = 'GET' | 'POST' | 'DELETE'
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 type Spec = [method: Method, pattern: string, name: string, workspace?: 'workspace']
 
 const specs = [
@@ -48,6 +49,14 @@ const specs = [
   ['GET', '/courses/:ou/people', 'people', 'workspace'],
   ['GET', '/courses/:ou/crowdmark', 'courseCrowdmark', 'workspace'],
   ['GET', '/courses/:ou/links', 'resolveLink', 'workspace'],
+  ['GET', '/courses/:ou/outline', 'outline', 'workspace'],
+  ['PUT', '/courses/:ou/outline', 'outlineSet', 'workspace'],
+  ['DELETE', '/courses/:ou/outline', 'outlineForgetCourse', 'workspace'],
+  ['GET', '/courses/:ou/course-grade', 'courseGrade', 'workspace'],
+  ['POST', '/courses/:ou/course-grade/refresh', 'courseGradeRefresh', 'workspace'],
+  ['PUT', '/courses/:ou/course-grade/overrides', 'courseGradeOverrides', 'workspace'],
+  ['GET', '/outline/session', 'outlineStatus'],
+  ['DELETE', '/outline/session', 'outlineForget'],
   ['GET', '/notifications', 'notifications'],
   ['GET', '/announcements', 'allAnnouncements', 'workspace'],
   ['GET', '/calendar', 'allCalendar', 'workspace'],
@@ -114,10 +123,12 @@ export function find(method: string, path: string): Match | null {
 }
 
 // Whether a browser (rather than the API key holder) may make this request. The file proxy is
-// limited to course files, not the LEARN API paths it also serves.
+// limited to course files, not the LEARN API paths it also serves. Writes are safe from other
+// sites because the cookie is SameSite=Strict and the custom X-DWO-Client header needs a CORS
+// preflight that this API never grants.
 export function workspaceRead(method: string, path: string, query: URLSearchParams) {
-  if (method !== 'GET') return false
-  const found = find('GET', normalizePath(path))
+  if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method)) return false
+  const found = find(method, normalizePath(path))
   if (!found || 'allow' in found || !found.workspace) return false
   if (found.name === 'files') return /^\/(content|shared)\//.test(query.get('url') ?? '')
   return true

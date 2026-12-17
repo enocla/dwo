@@ -39,7 +39,8 @@ export default defineConfig(({ command }) => {
               target: process.env.DWO_URL || local.DWO_URL,
               changeOrigin: true,
               bypass(req) {
-                if (!allowedClient(req, allowedHosts) || !workspacePath(req.url ?? '')) return false
+                if (!allowedClient(req, allowedHosts) || !workspacePath(req.url ?? '', req.method))
+                  return false
               },
               configure(proxy) {
                 proxy.on('proxyReq', (request) => request.setHeader('X-API-Key', key))

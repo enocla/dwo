@@ -28,7 +28,7 @@ export function createHandler(make: () => Services = () => services()) {
     if (handleBrowserSession(req, res, path)) return
     if (
       !browserRead(req, path, url.searchParams) &&
-      !authorize(req, res, ['GET', 'POST', 'DELETE'])
+      !authorize(req, res, ['GET', 'POST', 'PUT', 'DELETE'])
     )
       return
     const found = match(req.method ?? 'GET', path)

@@ -6,6 +6,7 @@ import { type BrowserContext, chromium, type Page } from 'playwright-core'
 import { Bridge } from './bridge.ts'
 import { browserEnv, type Credentials, openCrowdmark, signIn } from './browser.ts'
 import { isApproved, ownerView, pendingMethod } from './interaction.ts'
+import { type OutlineLogin, outlineCookies, outlineLogin, outlineSignIn } from './outline.ts'
 import { readPage } from './read.ts'
 import { homes } from './targets.ts'
 
@@ -50,6 +51,9 @@ async function launch(credentials: Credentials) {
   }
   await writeFile(reconnect, 'resume', { mode: 0o600 })
   nextAttempt = 0
+  // Duo SSO's session is freshest right after a sign-in, so try course outlines now. The
+  // cookie stays in the profile for the API's later /outline requests.
+  await outlineSignIn(context).catch(() => {})
   status = 'opening_crowdmark'
   status = await openCrowdmark(context).catch(() => 'crowdmark_sign_in_required')
 }
@@ -105,6 +109,32 @@ async function sessionCookies() {
   }
 }
 
+// Course outline cookies, after a guarded sign-in that never opens a Duo prompt (outline.ts).
+async function outlineSession() {
+  if (!(await state()).approved || !context) return { error: 'sign_in_required' }
+  const result = await outlineSignIn(context)
+  if (result.status !== 'ready') return { error: result.status, steps: result.steps }
+  return { cookies: await outlineCookies(context), steps: result.steps }
+}
+
+// The owner's interactive outline sign-in. It starts only on an explicit request with
+// credentials, and only while the LEARN browser is signed in.
+let outlineLoginState: OutlineLogin = { status: 'idle', code: null, steps: [] }
+async function startOutlineLogin(input: Credentials & { start?: boolean }) {
+  const busy = ['signing_in', 'duo_code', 'duo'].includes(outlineLoginState.status)
+  if (input.start && !busy) {
+    if (!(await state()).approved || !context)
+      return { ...outlineLoginState, error: 'sign_in_required' }
+    outlineLoginState = { status: 'signing_in', code: null, steps: [] }
+    outlineLogin(context, input, (next) => {
+      outlineLoginState = { ...next }
+    }).catch(() => {
+      outlineLoginState = { ...outlineLoginState, status: 'failed', code: null }
+    })
+  }
+  return outlineLoginState
+}
+
 async function handle(req: IncomingMessage) {
   if (req.url === '/status') return state()
   const chunks: Buffer[] = []
@@ -116,6 +146,8 @@ async function handle(req: IncomingMessage) {
   }
   if (req.url === '/bridge' && bridge) return bridge.poll(input)
   if (req.url === '/cookies') return sessionCookies()
+  if (req.url === '/outline') return outlineSession()
+  if (req.url === '/outline-login') return startOutlineLogin(input)
   if (req.url !== '/page') return { error: 'unknown_request' }
   const current = await state()
   if (current.source === 'local' && bridge) return bridge.read(input)

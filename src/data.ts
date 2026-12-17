@@ -355,6 +355,165 @@ export interface Grades {
 }
 export const grades = (id: number) => metadata<Grades>(`${api(id)}/grades`)
 
+// The final grade as the course outline defines it (lib/grading on the server).
+export type ComponentKind =
+  | 'assignment'
+  | 'quiz'
+  | 'test'
+  | 'midterm'
+  | 'exam'
+  | 'lab'
+  | 'project'
+  | 'participation'
+  | 'tutorial'
+  | 'bonus'
+  | 'other'
+export interface SchemeComponent {
+  id: string
+  name: string
+  kind: ComponentKind
+  weight: number
+  count: number | null
+  dropLowest: number
+  weighting: 'equal' | 'points'
+  exemptTo: string | null
+  keywords: string[]
+  quote: string
+}
+export interface Scheme {
+  course: string | null
+  term: string | null
+  components: SchemeComponent[]
+  alternatives: { name: string; weights: { component: string; weight: number }[] }[]
+  requirements: {
+    description: string
+    components: string[]
+    minimum: number
+    capTo: number | null
+  }[]
+  notes: string[]
+}
+export interface ItemOverride {
+  component?: string | null
+  exempt?: boolean
+  score?: number | null
+}
+export interface Overrides {
+  items: Record<string, ItemOverride>
+  components: Record<string, { weight?: number; dropLowest?: number; count?: number | null }>
+  scheme: string | null
+  updatedAt?: string | null
+}
+export interface GradeEntry {
+  id: string
+  name: string
+  source: 'learn' | 'crowdmark'
+  category: string | null
+  points: number | null
+  max: number | null
+  percent: number | null
+}
+export interface CountedItem extends GradeEntry {
+  whatIf: boolean
+  component: string | null
+  matchedBy: 'you' | 'model' | 'keywords' | null
+  exempt: boolean
+  dropped: boolean
+}
+export interface ComponentResult {
+  id: string
+  name: string
+  kind: ComponentKind
+  weight: number
+  count: number | null
+  slots: number
+  dropLowest: number
+  exemptTo: string | null
+  items: string[]
+  graded: number
+  average: number | null
+  counted: number
+  earned: number
+  complete: boolean
+}
+export interface Breakdown {
+  scheme: string
+  current: number | null
+  secured: number
+  remaining: number
+  max: number
+  projected: number | null
+  final: number | null
+  components: ComponentResult[]
+  requirements: (Scheme['requirements'][number] & {
+    average: number | null
+    met: boolean | null
+    complete: boolean
+  })[]
+  alternatives: {
+    name: string
+    current: number | null
+    projected: number | null
+    final: number | null
+  }[]
+  items: CountedItem[]
+  unmatched: string[]
+  totalWeight: number
+}
+export interface OutlineInfo {
+  code: string | null
+  url: string | null
+  title: string | null
+  source: 'link' | 'search' | 'pasted'
+  fetchedAt: string
+  length: number
+}
+export type CourseGrade =
+  | {
+      status: 'ready'
+      courseId: number
+      outline: OutlineInfo
+      scheme: Scheme
+      parsedBy: string
+      parsedAt: string
+      matchedBy: string | null
+      pendingMatches: number
+      overrides: Overrides
+      result: Breakdown
+    }
+  | {
+      status: Exclude<string, 'ready'>
+      courseId: number
+      error: { code: string; message: string; retryAfter: number | null }
+      outline: OutlineInfo | null
+      outlineUrl: string | null
+      overrides: Overrides
+      items: GradeEntry[]
+    }
+export const courseGrade = (id: number) => metadata<CourseGrade>(`${api(id)}/course-grade`)
+// Saves to the server and returns the course grade it now gives.
+export async function sendCourseGrade(
+  id: number,
+  method: 'PUT' | 'POST' | 'DELETE',
+  path: '/course-grade/overrides' | '/course-grade/refresh' | '/outline',
+  body?: unknown,
+) {
+  const url = `${api(id)}${path}`
+  const res = await fetch(url, {
+    method,
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: 'error',
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw Error(data?.error?.message || 'Could not save. Try again.')
+  if (method === 'DELETE') return client.fetchQuery({ ...courseGrade(id), staleTime: 0 })
+  const key = courseGrade(id).queryKey
+  client.setQueryData(key, data as CourseGrade)
+  save(key[0], { time: Date.now(), value: data })
+  return data as CourseGrade
+}
+
 export interface Assignment {
   id: number
   name: string

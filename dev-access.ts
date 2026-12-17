@@ -59,7 +59,8 @@ export function allowedClient(
   if (!host || (host !== local && !names.includes(host))) return false
   if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return false
   if (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') return false
-  if (req.method !== 'GET' || req.headers['x-dwo-client'] !== 'workspace') return false
+  if (!['GET', 'POST', 'PUT', 'DELETE'].includes(req.method ?? '')) return false
+  if (req.headers['x-dwo-client'] !== 'workspace') return false
 
   for (const name of ['lo', 'tailscale0', 'wlo1']) {
     const iface = interfaces[name]?.find((i) => i.address === local)
@@ -73,12 +74,12 @@ export function allowedClient(
   return false
 }
 
-// Keep the owner key scoped to the workspace's read-only requests: the same routes a browser
-// cookie may read in production (lib/route-table.ts).
-export function workspacePath(url: string) {
+// Keep the owner key scoped to the workspace's requests: the same routes a browser cookie may
+// use in production (lib/route-table.ts).
+export function workspacePath(url: string, method = 'GET') {
   const [path, query = ''] = url.split('?', 2)
   const params = new URLSearchParams(query)
   // Vercel's rewrite adds __path, so a supplied one could pick a different route upstream.
   if (!path.startsWith('/api/v1/') || params.has('__path')) return false
-  return workspaceRead('GET', path.slice('/api/v1'.length), params)
+  return workspaceRead(method, path.slice('/api/v1'.length), params)
 }

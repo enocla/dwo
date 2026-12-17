@@ -14,6 +14,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import Crowdmark from './Crowdmark'
+import { CourseGrade } from './CourseGrade'
 import { CrowdmarkIcon } from './CrowdmarkIcon'
 import { delay, Files, fmt, future, Loaded, matches, Meter, Search, Sheet, stamp } from './sheet'
 import {
@@ -235,6 +236,7 @@ function Grades({ course, chrome }: PageProps) {
   }, [papers.data])
   return (
     <Sheet course={course} chrome={chrome} view="grades" learnUrl={query.data?.learnUrl}>
+      <CourseGrade course={course.id} />
       <Loaded query={query}>
         {(data) => <GradeBook data={data} course={course.id} paperFor={paperFor} />}
       </Loaded>
