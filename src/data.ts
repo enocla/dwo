@@ -427,6 +427,8 @@ export interface ItemOverride {
   // Another item's id: this one is a part of it, and the two count as one. null keeps it its
   // own item when its name makes it look like a part.
   with?: string | null
+  // Another item's id: this one stops counting and its share of the weight goes onto that one.
+  moveTo?: string
 }
 export interface Overrides {
   items: Record<string, ItemOverride>
@@ -453,6 +455,7 @@ export interface CountedItem extends GradeEntry {
   partOf?: string
   parts?: string[]
   partByName?: boolean
+  movedTo?: string
 }
 export interface ComponentResult {
   id: string
@@ -478,6 +481,7 @@ export interface Breakdown {
   projected: number | null
   final: number | null
   components: ComponentResult[]
+  moves: { from: string; to: string; weight: number; counted: number; earned: number }[]
   requirements: (Scheme['requirements'][number] & {
     average: number | null
     met: boolean | null

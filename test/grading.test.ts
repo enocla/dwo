@@ -842,6 +842,62 @@ test('an item split in two parts counts once, by points', () => {
   assert.equal(r.items.filter((i) => i.future).length, 0)
 })
 
+test('weight moved by hand goes onto the chosen item alone', () => {
+  const s = scheme({
+    components: [
+      component({ id: 'quizzes', weight: 20, count: 4 }),
+      component({ id: 'midterm', weight: 30, count: 1 }),
+      component({ id: 'final', weight: 50, count: 1 }),
+    ],
+  })
+  const entries = [
+    entry('1', 'Quiz 1', 80),
+    entry('2', 'Quiz 2', 0),
+    entry('3', 'Quiz 3', 90),
+    entry('4', 'Quiz 4', 100),
+    entry('5', 'Midterm', 70),
+  ]
+  const matches = {
+    'learn:1': 'quizzes',
+    'learn:2': 'quizzes',
+    'learn:3': 'quizzes',
+    'learn:4': 'quizzes',
+    'learn:5': 'midterm',
+  }
+  const overrides = cleanOverrides({
+    items: {
+      'learn:2': { moveTo: 'future:final:1' },
+      'learn:3': { moveTo: 'learn:3' },
+    },
+  })
+  assert.deepEqual(overrides.items, { 'learn:2': { moveTo: 'future:final:1' } })
+  const r = calculate(s, entries, matches, overrides)
+  const quiz = r.items.find((i) => i.id === 'learn:2')
+  assert.deepEqual([quiz?.exempt, quiz?.movedTo], [true, 'future:final:1'])
+  assert.deepEqual(r.moves, [
+    { from: 'learn:2', to: 'future:final:1', weight: 5, counted: 0, earned: 0 },
+  ])
+  const quizzes = r.components.find((c) => c.id === 'quizzes')
+  assert.deepEqual([quizzes?.weight, quizzes?.slots], [15, 3])
+  // Quizzes 90% of 15, midterm 70% of 30, of 45 graded.
+  assert.equal(r.current, 76.67)
+  assert.equal(r.remaining, 55)
+  // The final at 60% counts for 50 + 5.
+  const simulated = calculate(s, entries, matches, {
+    ...overrides,
+    items: { ...overrides.items, 'future:final:1': { score: 60 } },
+  })
+  assert.equal(simulated.final, 67.5)
+  assert.equal(simulated.moves[0].earned, 3)
+  // Weight can't move onto an item that moved its own, so neither moves.
+  const circle = calculate(s, entries, matches, {
+    ...overrides,
+    items: { 'learn:1': { moveTo: 'learn:5' }, 'learn:5': { moveTo: 'learn:1' } },
+  })
+  assert.deepEqual(circle.moves, [])
+  assert.equal(circle.items.filter((i) => i.exempt).length, 0)
+})
+
 test('only names that say they are a piece of an assessment count as pieces', () => {
   const cases: [string, string | null][] = [
     ['Assignment 5 (Questions 1-4)', 'assignment 5'],

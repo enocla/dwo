@@ -291,6 +291,24 @@ function Book({ data, course }: { data: Gradebook; course: Course }) {
     learnItems: data.items.flatMap((i) =>
       i.id !== null && !i.paper ? [{ id: i.id, name: i.name }] : [],
     ),
+    targets: (item) =>
+      (ready?.result.items ?? [])
+        .filter(
+          (i) => i.id !== item.id && !i.partOf && i.component !== null && !i.exempt && !i.movedTo,
+        )
+        .map((i) => ({ id: i.id, name: i.name })),
+    received: (id) => {
+      const moves = ready?.result.moves?.filter((m) => m.to === id) ?? []
+      return {
+        weight: moves.reduce((sum, m) => sum + m.weight, 0),
+        from: moves.map((m) => counted.get(m.from)?.name ?? m.from),
+      }
+    },
+    nameOf: (id) => counted.get(id)?.name ?? id,
+    rule: (component) => {
+      const c = ready?.result.components.find((r) => r.id === component)
+      return c?.exemptTo ? (names[c.exemptTo] ?? null) : null
+    },
   }
   const configure = (id: string, patch: Overrides['components'][string] | null) => {
     if (!ready) return
@@ -307,7 +325,11 @@ function Book({ data, course }: { data: Gradebook; course: Course }) {
   }
   return (
     <div className="gradesPage" aria-busy={query.isFetching || busy}>
-      {ready ? <OutlineStats data={ready} busy={busy} save={save} /> : <BookStats data={data} />}
+      {ready ? (
+        <OutlineStats data={ready} busy={busy} save={save} clear={clearSimulated} />
+      ) : (
+        <BookStats data={data} />
+      )}
       {!grade ? (
         query.error ? (
           <Notice message={query.error.message} retry={() => query.refetch()} />
@@ -707,10 +729,12 @@ function OutlineStats({
   data,
   busy,
   save,
+  clear,
 }: {
   data: Ready
   busy: boolean
   save: (o: Overrides) => void
+  clear: () => void
 }) {
   const { result, overrides } = data
   const simulated = result.items.filter((i) => i.whatIf).length
@@ -744,6 +768,10 @@ function OutlineStats({
       {simulated > 0 && (
         <p className="simNote small">
           Includes {simulated} simulated {simulated === 1 ? 'grade' : 'grades'}.
+          <button type="button" className="link small" disabled={busy} onClick={clear}>
+            <XIcon size={12} />
+            Clear
+          </button>
         </p>
       )}
       {result.remaining > 0 && (
@@ -1094,7 +1122,21 @@ function Row({
           {item.bonus && <span className="badge">Bonus</span>}
           {item.excluded && <span className="badge muted">Not counted on LEARN</span>}
           {counted?.dropped && <span className="badge muted">Dropped</span>}
-          {counted?.exempt && <span className="badge muted">Excused</span>}
+          {counted?.exempt && !counted.movedTo && <span className="badge muted">Excused</span>}
+          {counted?.movedTo && (
+            <span className="badge muted" title="It doesn't count; its weight goes to that item">
+              Weight moved to {tools.nameOf(counted.movedTo)}
+            </span>
+          )}
+          {counted && tools.received(counted.id).weight > 0 && (
+            <span
+              className="badge"
+              title={`Weight moved here from ${tools.received(counted.id).from.join(', ')}`}
+            >
+              +{fmt(tools.received(counted.id).weight, 1)}% from{' '}
+              {tools.received(counted.id).from.join(', ')}
+            </span>
+          )}
           {counted?.partOf && (
             <span className="badge muted" title="Counted together with the item it's part of">
               Part of{' '}
@@ -1184,6 +1226,11 @@ type Tools = {
   pair: (crowdmark: string, learn: number | null | undefined) => void
   siblings: (item: CountedItem) => { id: string; name: string }[]
   learnItems: { id: number; name: string }[]
+  // Items that can take another's weight, and the weight each has been given.
+  targets: (item: CountedItem) => { id: string; name: string }[]
+  received: (id: string) => { weight: number; from: string[] }
+  nameOf: (id: string) => string
+  rule: (component: string | null) => string | null
 }
 
 // Corrections for one item: how it counts toward the outline's grade, and which LEARN item and
@@ -1207,15 +1254,31 @@ function Adjust({
     <div className="adjust">
       {counted && (
         <>
-          <label className="excuse" title="Excused: this item's weight goes where the outline says">
-            <input
-              type="checkbox"
-              checked={counted.exempt}
-              disabled={busy}
-              onChange={(e) => change(counted.id, { exempt: e.target.checked || undefined })}
-            />
-            Excused
-          </label>
+          <select
+            aria-label={`Weight of ${item.name}`}
+            value={counted.movedTo ? `to:${counted.movedTo}` : counted.exempt ? 'excused' : ''}
+            disabled={busy || !!partOf}
+            onChange={(e) => {
+              const v = e.target.value
+              change(counted.id, {
+                exempt: v === 'excused' || undefined,
+                moveTo: v.startsWith('to:') ? v.slice(3) : undefined,
+              })
+            }}
+          >
+            <option value="">Counts</option>
+            <option value="excused">
+              Excused{' '}
+              {tools.rule(counted.component)
+                ? `(weight to ${tools.rule(counted.component)})`
+                : '(weight spread over the rest)'}
+            </option>
+            {tools.targets(counted).map((t) => (
+              <option key={t.id} value={`to:${t.id}`}>
+                Weight moves to {t.name}
+              </option>
+            ))}
+          </select>
           {!counted.future && (
             <select
               aria-label={`Component for ${item.name}`}

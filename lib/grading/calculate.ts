@@ -13,6 +13,9 @@ export interface ItemOverride {
   // (Questions 1-4)"), so the two count as one item, by points when both have them. null keeps
   // it its own item when its name makes it look like a part.
   with?: string | null
+  // Another item's id: this one stops counting and its share of the weight is added to that
+  // item's (a missed quiz's weight onto the final, say), whatever the outline says.
+  moveTo?: string
 }
 export interface ComponentOverride {
   weight?: number
@@ -51,6 +54,8 @@ export function cleanOverrides(raw: unknown): Overrides {
     else if (typeof o.component === 'string' && componentId.test(o.component))
       item.component = o.component
     if (o.exempt === true) item.exempt = true
+    if (typeof o.moveTo === 'string' && o.moveTo !== id && itemId.test(o.moveTo))
+      item.moveTo = o.moveTo
     if (o.with === null) item.with = null
     else if (typeof o.with === 'string' && o.with !== id && itemId.test(o.with)) item.with = o.with
     const score = finite(o.score, 0, 200)
@@ -92,6 +97,8 @@ export interface ItemResult {
   parts?: string[]
   // The part was found by its name, not set by you.
   partByName?: boolean
+  // Its weight goes to this item instead (and it's excused).
+  movedTo?: string
 }
 
 export interface ComponentResult {
@@ -123,6 +130,9 @@ export interface SchemeResult {
   projected: number | null
   final: number | null
   components: ComponentResult[]
+  // Weight moved from one item onto another, counted as the target's: percent of the final
+  // grade, and how much of it is graded and earned.
+  moves: { from: string; to: string; weight: number; counted: number; earned: number }[]
   requirements: {
     description: string
     components: string[]
@@ -243,6 +253,23 @@ function combine(items: ItemResult[], overrides: Overrides): ItemResult[] {
   })
 }
 
+// Items whose weight you moved onto another item: excused, and pointing at it. The target has
+// to count itself, so weight can't go in a circle or onto nothing.
+function moves(items: ItemResult[], overrides: Overrides): ItemResult[] {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const target = (i: ItemResult) => {
+    const to = overrides.items[i.id]?.moveTo
+    const t = to ? byId.get(to) : undefined
+    if (!t || i.partOf || i.component === null || t.component === null || t.partOf) return
+    if (overrides.items[t.id]?.moveTo || overrides.items[t.id]?.exempt) return
+    return t.id
+  }
+  return items.map((i) => {
+    const to = target(i)
+    return to ? { ...i, exempt: true, movedTo: to } : i
+  })
+}
+
 function match(scheme: Scheme, entries: GradeEntry[], matches: Matches, overrides: Overrides) {
   const ids = new Set(scheme.components.map((c) => c.id))
   return entries.map((e): ItemResult => {
@@ -294,12 +321,18 @@ function evaluate(
     const total = Math.max(count ?? 1, own.length)
     return { c, own, exempt, total, count, dropLowest: o.dropLowest ?? c.dropLowest }
   })
-  // Excused items hand their share of the weight to the component the outline names.
+  // Excused items hand their share of the weight to the item you chose, or else to the
+  // component the outline names.
+  const moved: { from: string; to: string; weight: number }[] = []
   for (const s of setup) {
-    if (!s.exempt.length || !s.total || !s.c.exemptTo) continue
-    const share = ((weights[s.c.id] ?? 0) * s.exempt.length) / s.total
+    if (!s.exempt.length || !s.total) continue
+    const each = (weights[s.c.id] ?? 0) / s.total
+    for (const i of s.exempt.filter((e) => e.movedTo))
+      moved.push({ from: i.id, to: i.movedTo as string, weight: each })
+    const rest = s.exempt.filter((e) => !e.movedTo).length
+    const share = each * (s.c.exemptTo ? rest : 0) + each * (s.exempt.length - rest)
     weights[s.c.id] = (weights[s.c.id] ?? 0) - share
-    weights[s.c.exemptTo] = (weights[s.c.exemptTo] ?? 0) + share
+    if (s.c.exemptTo && rest) weights[s.c.exemptTo] = (weights[s.c.exemptTo] ?? 0) + each * rest
   }
   const components = setup.map(({ c, own, exempt, total, count, dropLowest: drop }) => {
     const weight = weights[c.id] ?? 0
@@ -344,17 +377,42 @@ function evaluate(
       complete: slots === 0 || graded.length >= slots,
     }
   })
+  // Moved weight counts with its target's score (bonus targets stay bonus).
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const bonusIds = new Set(scheme.components.filter((c) => c.kind === 'bonus').map((c) => c.id))
+  const shifted = moved.map((m) => {
+    const t = byId.get(m.to) as ItemResult
+    const percent = t.percent
+    return {
+      ...m,
+      bonus:
+        bonusIds.has(t.component as string) ||
+        bonusIds.has(byId.get(m.from)?.component as string),
+      counted: percent === null ? 0 : m.weight,
+      earned: percent === null ? 0 : (percent / 100) * m.weight,
+    }
+  })
+  const real = shifted.filter((m) => !m.bonus)
   // A component with nothing left to count (all excused, nowhere to send the weight) drops out.
   const counts = (r: ComponentResult) => r.kind !== 'bonus' && r.slots > 0
-  const total = components.filter(counts).reduce((sum, r) => sum + r.weight, 0)
+  const total =
+    components.filter(counts).reduce((sum, r) => sum + r.weight, 0) +
+    real.reduce((sum, m) => sum + m.weight, 0)
   const scale = total > 0 ? 100 / total : 0
-  const counted = components.filter(counts).reduce((sum, r) => sum + r.counted, 0)
-  const earned = components.filter(counts).reduce((sum, r) => sum + r.earned, 0)
-  const bonus = components.filter((r) => r.kind === 'bonus').reduce((sum, r) => sum + r.earned, 0)
+  const counted =
+    components.filter(counts).reduce((sum, r) => sum + r.counted, 0) +
+    real.reduce((sum, m) => sum + m.counted, 0)
+  const earned =
+    components.filter(counts).reduce((sum, r) => sum + r.earned, 0) +
+    real.reduce((sum, m) => sum + m.earned, 0)
+  const bonus =
+    components.filter((r) => r.kind === 'bonus').reduce((sum, r) => sum + r.earned, 0) +
+    shifted.filter((m) => m.bonus).reduce((sum, m) => sum + m.earned, 0)
   const current = counted > 0 ? (earned / counted) * 100 : null
   const secured = (earned + bonus) * scale
   const remaining = Math.max(0, (total - counted) * scale)
-  const complete = components.filter(counts).every((r) => r.complete)
+  const complete =
+    components.filter(counts).every((r) => r.complete) && real.every((m) => m.counted > 0)
   const requirements = scheme.requirements.map((q) => {
     const parts = components.filter((r) => q.components.includes(r.id))
     const done = parts.reduce((sum, r) => sum + r.counted, 0)
@@ -385,6 +443,13 @@ function evaluate(
       average: r.average === null ? null : round(r.average),
       counted: round(r.counted * scale),
       earned: round(r.earned * scale),
+    })),
+    moves: shifted.map(({ from, to, weight, counted, earned }) => ({
+      from,
+      to,
+      weight: round(weight * (scale || 1)),
+      counted: round(counted * scale),
+      earned: round(earned * scale),
     })),
     requirements,
     dropped,
@@ -426,7 +491,7 @@ export function calculate(
   overrides: Overrides = emptyOverrides(),
 ): Breakdown {
   const listed = assign(scheme, entries, matches, overrides)
-  const items = [...listed, ...placeholders(scheme, listed, overrides)]
+  const items = moves([...listed, ...placeholders(scheme, listed, overrides)], overrides)
   const main: Record<string, number> = {}
   for (const c of scheme.components) main[c.id] = overrides.components[c.id]?.weight ?? c.weight
   const options = [
