@@ -386,8 +386,7 @@ function evaluate(
     return {
       ...m,
       bonus:
-        bonusIds.has(t.component as string) ||
-        bonusIds.has(byId.get(m.from)?.component as string),
+        bonusIds.has(t.component as string) || bonusIds.has(byId.get(m.from)?.component as string),
       counted: percent === null ? 0 : m.weight,
       earned: percent === null ? 0 : (percent / 100) * m.weight,
     }

@@ -601,7 +601,7 @@ export function PaperPage({
     void query.refetch()
   }
   useEffect(() => {
-    document.title = `${title} · ${label(course)} · DWO`
+    document.title = `${title} · ${label(course)}`
   }, [title, course])
   return (
     <Sheet

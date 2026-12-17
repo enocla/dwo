@@ -625,14 +625,14 @@ function Workspace({ available }: { available: Course[] }) {
     save('last', current.id)
     if (home) {
       save(`selected-${current.id}`, 0)
-      document.title = `${label(current)} · DWO`
+      document.title = `${label(current)}`
     }
   }, [current, home])
   useEffect(() => {
     if (!selected) return
     if (pdf(selected.topic)) void loadPdf()
     save(`selected-${selected.course.id}`, selected.topic.id)
-    document.title = `${selected.topic.title} · ${label(selected.course)} · DWO`
+    document.title = `${selected.topic.title} · ${label(selected.course)}`
     setOpen((prev) => Array.from(new Set([...prev, ...selected.path.map((f) => f.id)])))
     const i = entries.indexOf(selected)
     const timer = setTimeout(() => {

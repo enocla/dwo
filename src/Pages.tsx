@@ -776,7 +776,7 @@ export default function Page({
   chrome: Chrome
 }) {
   useEffect(() => {
-    document.title = `${pageName(view)} · ${label(course)} · DWO`
+    document.title = `${pageName(view)} · ${label(course)}`
   }, [view, course])
   const props = { course, chrome, item }
   switch (view) {
