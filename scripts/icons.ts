@@ -2,7 +2,8 @@
 //   node scripts/icons.ts [path to the hugeicons checkout, default ../hugeicons]
 // Shapes use the two-tone Bulk style. Crosses, arrows, chevrons, plus and minus and the
 // spinner are plain lines, where a second tone has nothing to fill, so they use Stroke; their
-// line width is set on the <svg>, so `weight="bold"` thickens them.
+// line width is set on the <svg>, so `weight="bold"` thickens them. File and folder icons are
+// Bulk too, each in its kind's color from the --charm-* palette in style.css.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -13,6 +14,7 @@ const out = join(import.meta.dirname, '../src/icons.tsx')
 // Component name (kept from the Phosphor names the app already used) → Hugeicons slug.
 const bulk: Record<string, string> = {
   ArrowSquareOutIcon: 'link-square-02',
+  BookOpenIcon: 'book-open-text',
   CalendarBlankIcon: 'calendar-03',
   ChartBarIcon: 'analytics-01',
   ChatCircleTextIcon: 'comment-01',
@@ -22,6 +24,7 @@ const bulk: Record<string, string> = {
   ClockIcon: 'clock-01',
   DownloadSimpleIcon: 'download-04',
   EnvelopeSimpleIcon: 'mail-01',
+  GearIcon: 'settings-02',
   ExamIcon: 'quiz-04',
   HourglassIcon: 'hourglass',
   HouseIcon: 'home-05',
@@ -56,6 +59,32 @@ const stroke: Record<string, string> = {
   PlusIcon: 'add-01',
   RepeatIcon: 'repeat',
   XIcon: 'cancel-01',
+}
+// File kind → [Hugeicons slug, --charm-* color]. File-shaped artwork throughout, so names in
+// the tree line up; the color tells the kinds apart.
+const kinds: Record<string, [string, string]> = {
+  pdf: ['pdf-01', 'red'],
+  text: ['file-text', 'gray'],
+  markdown: ['file-type', 'teal'],
+  csv: ['file-spreadsheet', 'seafoam'],
+  image: ['file-image', 'teal'],
+  svg: ['svg-01', 'orange'],
+  video: ['file-video', 'purple'],
+  audio: ['file-audio', 'red'],
+  zip: ['file-zip', 'green'],
+  python: ['file-code', 'blue'],
+  java: ['file-code', 'orange'],
+  c: ['file-code', 'blue'],
+  cpp: ['file-code', 'blue'],
+  c_header: ['file-code', 'purple'],
+  javascript: ['file-code', 'yellow'],
+  typescript: ['typescript-02', 'blue'],
+  json: ['file-braces', 'purple'],
+  xml: ['xml-01', 'green'],
+  latex: ['file-script', 'white'],
+  file: ['file-empty-02', 'gray'],
+  folder: ['folder-01', 'grayFolder'],
+  folder_open: ['folder-open', 'grayFolder'],
 }
 
 const camel = (name: string) => name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
@@ -148,6 +177,35 @@ function line(body: ReactNode) {
 }
 
 ${entries.map(([name, value]) => `export const ${name} = ${value}`).join('\n')}
+
+// File and folder icons by kind, with the --charm-* color each is drawn in.
+export const kinds = {
+${Object.entries(kinds)
+  .map(
+    ([kind, [slug, color]]) =>
+      `  ${kind}: { color: '${color}', body: ${wrap(jsx(`bulk/${slug}.svg`, false))} },`,
+  )
+  .join('\n')}
+} satisfies Record<string, { color: string; body: ReactNode }>
+export type Kind = keyof typeof kinds
+export function KindIcon({ name, size = 16 }: { name: Kind; size?: number }) {
+  const { color, body } = kinds[name]
+  return (
+    <svg
+      className="kind"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{ color: \`var(--charm-\${color})\` }}
+      aria-hidden="true"
+    >
+      {body}
+    </svg>
+  )
+}
 `,
 )
 execFileSync('pnpm', ['exec', 'biome', 'format', '--write', out], { stdio: 'inherit' })

@@ -3,12 +3,13 @@ import {
   CornersInIcon,
   CornersOutIcon,
   HouseIcon,
+  type Kind,
+  KindIcon,
   LinkSimpleIcon,
   SidebarSimpleIcon,
 } from './icons'
 import { useRouter } from '@tanstack/react-router'
 import { type ComponentProps, createContext, type ReactNode, useEffect, useRef } from 'react'
-import { type Charm, charms } from './charms'
 import { prefetch, type Selection, type Topic } from './data'
 
 // A real link, so Cmd/Ctrl-click, middle-click and "Copy link" work. A plain click navigates
@@ -80,9 +81,9 @@ export type Chrome = {
   toggleFocus: () => void
 }
 
-// Charmed icon for each kind of file LEARN serves. Course pages (HTML), documents and slides all
+// The icon for each kind of file LEARN serves. Course pages (HTML), documents and slides all
 // read as text pages; spreadsheets use the table.
-const kinds: [RegExp, Charm][] = [
+const kinds: [RegExp, Kind][] = [
   [/\.pdf$/, 'pdf'],
   [/\.(html?|docx?|odt|rtf|txt|pptx?|odp|key|pages)$/, 'text'],
   [/\.(md|markdown)$/, 'markdown'],
@@ -103,24 +104,10 @@ const kinds: [RegExp, Charm][] = [
   [/\.xml$/, 'xml'],
   [/\.(tex|bib|sty|cls)$/, 'latex'],
 ]
-export function CharmIcon({ name, size = 16 }: { name: Charm; size?: number }) {
-  return (
-    <svg
-      className="charm"
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-    >
-      {charms[name]}
-    </svg>
-  )
-}
 export function FileIcon({ topic }: { topic: Topic }) {
   if (!topic.fileUrl) return <LinkSimpleIcon size={15} className="linkIcon" />
   const name = (topic.fileName ?? '').toLowerCase()
-  return <CharmIcon name={kinds.find(([pattern]) => pattern.test(name))?.[1] ?? 'file'} />
+  return <KindIcon name={kinds.find(([pattern]) => pattern.test(name))?.[1] ?? 'file'} />
 }
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })

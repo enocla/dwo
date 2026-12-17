@@ -1,7 +1,7 @@
-import { CaretRightIcon, PushPinIcon, PushPinSlashIcon } from './icons'
+import { CaretRightIcon, KindIcon, PushPinIcon, PushPinSlashIcon } from './icons'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type Folder, type Topic, warm } from './data'
-import { CharmIcon, FileIcon, To } from './ui'
+import { FileIcon, To } from './ui'
 
 // A pinned folder or file, saved per course in the order the user arranged them.
 export type Pin = `folder:${number}` | `file:${number}`
@@ -76,7 +76,7 @@ function FolderItem({
           }}
         >
           <CaretRightIcon size={11} weight="bold" className="caret" />
-          <CharmIcon name={open ? 'folder_open' : 'folder'} />
+          <KindIcon name={open ? 'folder_open' : 'folder'} />
           <span>{folder.title}</span>
         </button>
         <PinButton pin={`folder:${folder.id}`} name={folder.title} shared={shared} />

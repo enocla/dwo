@@ -13,6 +13,21 @@ export default defineConfig(({ command }) => {
   const allowedHosts = key ? hostnames() : []
   return {
     plugins: [react()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // React and the router and query libraries, which every page needs, get their own
+          // chunks: each stays under the size warning and stays cached across deploys that only
+          // change the app. Libraries only lazy pages use (pdf.js, KaTeX, charts) stay with them.
+          codeSplitting: {
+            groups: [
+              { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+              { name: 'tanstack', test: /node_modules[\\/]@tanstack[\\/](react-)?(router|query)/ },
+            ],
+          },
+        },
+      },
+    },
     // The PDF viewer loads lazily; bundling it up front avoids a dev reload on the first PDF.
     optimizeDeps: { include: ['pdfjs-dist', 'pdfjs-dist/web/pdf_viewer.mjs'] },
     define: { 'import.meta.env.LOCAL_API': JSON.stringify(Boolean(key)) },

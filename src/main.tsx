@@ -4,9 +4,9 @@ import {
   ArrowUpIcon,
   ChartBarIcon,
   DotsSixVerticalIcon,
+  GearIcon,
   HouseIcon,
   MagnifyingGlassIcon,
-  PlusIcon,
   SidebarSimpleIcon,
   XIcon,
 } from './icons'
@@ -687,12 +687,12 @@ function Workspace({ available }: { available: Course[] }) {
           </nav>
           <button
             type="button"
-            title="Customize courses"
-            aria-label="Customize courses"
-            className="icon round"
+            title="Options"
+            aria-label="Options: course tabs, theme and sign out"
+            className="options"
             onClick={() => setModal('tabs')}
           >
-            <PlusIcon size={14} />
+            <GearIcon size={16} />
           </button>
         </header>
       )}

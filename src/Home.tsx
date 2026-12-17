@@ -1,5 +1,6 @@
 import {
   ArrowSquareOutIcon,
+  BookOpenIcon,
   CaretDownIcon,
   LinkSimpleIcon,
   PaperclipIcon,
@@ -32,6 +33,18 @@ function host(url: string) {
   }
 }
 const delay = (i: number) => ({ '--i': Math.min(i, 8) }) as CSSProperties
+// Each quick link but Grades (the featured teal) gets its own hue at one lightness and chroma,
+// spread evenly round the wheel, so no color repeats and none stands out over another.
+const hues: Record<string, number> = {
+  outline: 10,
+  announcements: 62,
+  assignments: 113,
+  quizzes: 165,
+  discussions: 216,
+  calendar: 268,
+  people: 319,
+}
+const hue = (key: string) => ({ '--hue': hues[key] ?? 0 }) as CSSProperties
 
 function Story({ item, index, course }: { item: Announcement; index: number; course: number }) {
   const [expanded, setExpanded] = useState(false)
@@ -202,15 +215,24 @@ export default function Home({
 }) {
   const news = useQuery(announcements(course.id))
   const [allLinks, setAllLinks] = useState(false)
+  // The course outline: a link to outline.uwaterloo.ca, or else a file or link named for it.
+  const outline = useMemo(() => {
+    const open = entries.filter(({ topic }) => !topic.locked && (topic.fileUrl || topic.url))
+    return (
+      open.find(({ topic }) => !topic.fileUrl && host(topic.url ?? '') === 'outline.uwaterloo.ca')
+        ?.topic ?? open.find(({ topic }) => /\b(outline|syllabus)\b/i.test(topic.title))?.topic
+    )
+  }, [entries])
   const links = useMemo(() => {
     const seen = new Set<string>()
     return entries.filter(({ topic }) => {
+      if (topic === outline) return false
       if (topic.fileUrl || !topic.url?.startsWith('https://')) return false
       if (topic.url.startsWith(learn) || seen.has(topic.url)) return false
       seen.add(topic.url)
       return true
     })
-  }, [entries])
+  }, [entries, outline])
   const recent = useMemo(
     () =>
       entries
@@ -283,17 +305,58 @@ export default function Home({
             <section className="widget rise" style={delay(1)}>
               <h2>Quick links</h2>
               <div className="tiles">
-                {pages.map(([view, name, Icon]) => (
-                  <To
-                    key={view}
-                    className={view === 'grades' ? 'tile wide' : 'tile'}
-                    search={{ course: course.id, view }}
-                    after={after}
-                  >
-                    <Icon size={22} />
-                    <span>{name}</span>
-                  </To>
-                ))}
+                {pages.flatMap(([view, name, Icon]) => {
+                  const tile = (
+                    <To
+                      key={view}
+                      className={
+                        view !== 'grades'
+                          ? 'tile'
+                          : outline
+                            ? 'tile featured'
+                            : 'tile featured wide'
+                      }
+                      style={hue(view)}
+                      search={{ course: course.id, view }}
+                      after={after}
+                    >
+                      <Icon size={22} />
+                      <span>{name}</span>
+                    </To>
+                  )
+                  if (view !== 'grades' || !outline) return [tile]
+                  const inner = (
+                    <>
+                      <BookOpenIcon size={22} />
+                      <span>Outline</span>
+                    </>
+                  )
+                  return [
+                    tile,
+                    outline.fileUrl ? (
+                      <To
+                        key="outline"
+                        className="tile"
+                        style={hue('outline')}
+                        search={{ course: course.id, file: outline.id }}
+                        after={after}
+                      >
+                        {inner}
+                      </To>
+                    ) : (
+                      <a
+                        key="outline"
+                        className="tile"
+                        style={hue('outline')}
+                        href={outline.url ?? undefined}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {inner}
+                      </a>
+                    ),
+                  ]
+                })}
               </div>
               {links.length > 0 && (
                 <ul className="links">

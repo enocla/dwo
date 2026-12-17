@@ -3,7 +3,7 @@
    to a teal-tinted near-black and keeps the card colors. */
 :root {
   color-scheme: light dark;
-  /* Charmed Icons palette: its light variant in light mode, its base palette in dark mode. */
+  /* File icon colors (from the Charmed Icons palette): light variant in light mode, base in dark. */
   --charm-blue: light-dark(#4565d6, #5d80ff);
   --charm-gray: light-dark(#9595ac, #9595ac);
   --charm-grayFolder: light-dark(#7e7e92, #7e7e92);
@@ -55,10 +55,16 @@
   --r-md: 12px;
   --r-lg: 16px;
   --r-xl: 24px;
-  --gap: 12px;
-  --panel: 18px;
+  --gap: 7px;
+  --panel: 14px;
   --rail: clamp(260px, 22vw, 330px);
-  --top: 60px;
+  /* The header row: 28px controls (search, options) with --gap above and below, so the options
+     button has even margins to the window edge and the page panel. Tabs fill that row and the gap
+     under it, running down into the panel. */
+  --control: 28px;
+  --tab: calc(var(--control) + var(--gap));
+  --tab-radius: 10px;
+  --top: calc(var(--gap) + var(--tab));
   --sans: "Inter Variable", Inter, system-ui, sans-serif;
   /* Inter 500 with tight tracking stands in for a rounded display face. */
   --display: var(--sans);
@@ -222,25 +228,6 @@ nav a:focus-visible {
   background: var(--hover);
   color: var(--ink);
 }
-.icon.round {
-  border-radius: 9999px;
-  border: 1px solid var(--hairline);
-}
-/* The course picker shows only while the header is hovered (or the button has keyboard focus).
-   Touch screens can't hover, so it stays visible there. */
-@media (hover: hover) {
-  .top .icon.round {
-    opacity: 0;
-    transition:
-      opacity var(--med) var(--ease),
-      background var(--fast),
-      color var(--fast);
-  }
-  .top:hover .icon.round,
-  .top .icon.round:focus-visible {
-    opacity: 1;
-  }
-}
 .btn {
   display: inline-flex;
   align-items: center;
@@ -338,12 +325,13 @@ kbd {
 }
 
 /* Header */
-/* The search sits over the sidebar and the course tabs over the page. The open course's tab is
-   the page panel's color and runs down into it, with its feet curving out into the panel. */
+/* The search sits over the sidebar and the course tabs over the page, both centered on the tab
+   row. Every tab is the same box, so choosing one never moves the others; the open one fills
+   with the page panel's color and its feet curve out into the panel, fading in together. */
 .top {
   height: var(--top);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--gap);
   padding: 0 var(--gap);
 }
@@ -353,7 +341,7 @@ kbd {
   align-items: flex-end;
   gap: 2px;
   min-width: 0;
-  padding: 0 calc(var(--panel) + 6px);
+  padding: 0 var(--tab-radius) 0 calc(var(--panel) + var(--tab-radius));
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -362,54 +350,65 @@ kbd {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  height: 36px;
-  margin-bottom: 6px;
-  padding: 0 16px;
-  border-radius: var(--r-md);
+  height: var(--tab);
+  /* The label sits on the controls' line; the gap below it is where the tab meets the panel. */
+  padding: 0 16px var(--gap);
+  border-radius: var(--tab-radius) var(--tab-radius) 0 0;
   white-space: nowrap;
   font-weight: 500;
   color: var(--ink-muted);
+  background: transparent;
   transition:
-    background var(--med) var(--ease),
+    background-color var(--med) var(--ease),
     color var(--fast);
 }
 .top nav a:hover {
-  background: var(--hover);
   color: var(--ink);
 }
 .top nav a[aria-current] {
-  height: 44px;
-  margin: 0 var(--gap);
-  padding: 2px 20px 0;
-  border-radius: var(--r-md) var(--r-md) 0 0;
   background: var(--surface);
   color: var(--ink);
-  font-weight: 600;
 }
-.top nav a[aria-current]::before,
-.top nav a[aria-current]::after {
+.top nav a::before,
+.top nav a::after {
   content: "";
   position: absolute;
   bottom: 0;
-  width: var(--gap);
-  height: var(--gap);
+  width: var(--tab-radius);
+  height: var(--tab-radius);
   pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--med) var(--ease);
 }
-.top nav a[aria-current]::before {
+.top nav a::before {
   right: 100%;
   background: radial-gradient(
     circle at 0 0,
-    transparent calc(var(--gap) - 0.5px),
-    var(--surface) var(--gap)
+    transparent calc(var(--tab-radius) - 0.5px),
+    var(--surface) var(--tab-radius)
   );
 }
-.top nav a[aria-current]::after {
+.top nav a::after {
   left: 100%;
   background: radial-gradient(
     circle at 100% 0,
-    transparent calc(var(--gap) - 0.5px),
-    var(--surface) var(--gap)
+    transparent calc(var(--tab-radius) - 0.5px),
+    var(--surface) var(--tab-radius)
   );
+}
+.top nav a[aria-current]::before,
+.top nav a[aria-current]::after {
+  opacity: 1;
+}
+.search,
+.options {
+  height: var(--control);
+  margin-top: var(--gap);
+  border-radius: var(--r-sm);
+  transition:
+    background var(--fast),
+    color var(--fast),
+    opacity var(--med) var(--ease);
 }
 .search {
   display: flex;
@@ -417,21 +416,31 @@ kbd {
   gap: 8px;
   flex-shrink: 0;
   width: var(--rail);
-  height: 40px;
-  align-self: flex-end;
-  margin-bottom: var(--gap);
-  padding: 0 10px 0 16px;
-  border-radius: var(--r-md);
-  background: var(--surface);
+  padding: 0 4px 0 10px;
   color: var(--ink-subtle);
-  box-shadow: var(--ring);
-  transition: box-shadow var(--fast);
 }
-.search:hover {
-  box-shadow: 0 0 0 1px var(--hairline);
+.search:hover,
+.options:hover {
+  background: var(--hover);
+  color: var(--ink);
 }
 .search kbd {
   margin-left: auto;
+}
+/* Course options (visible tabs, theme, sign out) sit at the top right and show when that spot
+   is hovered or the button has keyboard focus. Touch screens can't hover, so it stays there. */
+.options {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--control);
+  margin-left: auto;
+  color: var(--ink-muted);
+}
+@media (hover: hover) {
+  .options:not(:hover, :focus-visible) {
+    opacity: 0;
+  }
 }
 
 /* Layout */
@@ -662,7 +671,7 @@ kbd {
 .leaf[aria-current] {
   color: var(--ink);
 }
-.charm {
+.kind {
   flex-shrink: 0;
 }
 /* Drawn a pixel smaller than the 16px file icons to match their weight, but takes the same width
@@ -1282,7 +1291,7 @@ dialog footer kbd {
 }
 .home {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   grid-template-areas: "hero hero" "feed widgets";
   column-gap: 56px;
   align-items: start;
@@ -1538,7 +1547,7 @@ dialog footer kbd {
   margin-top: 24px;
 }
 .widget {
-  padding: 24px;
+  padding: 20px;
   border: 0;
   border-radius: var(--r-xl);
   background: var(--subtle);
@@ -1553,53 +1562,33 @@ dialog footer kbd {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+/* Every tile shares one lightness and chroma and takes its own hue (set from Home.tsx), so the
+   colors differ without any one louder than the rest. Grades stays the featured teal. */
 .tile {
+  --tile: oklch(0.84 0.095 var(--hue, 0));
+  --tile-ink: #0a0a0a;
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
+  justify-content: space-between;
   gap: 8px;
   height: 84px;
-  padding: 14px 16px;
-  border: 0;
+  padding: 14px;
   border-radius: var(--r-lg);
-  background: var(--tile, var(--surface));
+  background: var(--tile);
+  color: var(--tile-ink);
   font-size: 14px;
   font-weight: 600;
-  transition:
-    background-color var(--fast),
-    border-color var(--fast),
-    transform var(--med) var(--ease);
-  flex-direction: column;
-  justify-content: space-between;
-  color: var(--tile-ink, var(--ink));
+  transition: background-color var(--fast);
+}
+.tile.featured {
+  --tile: var(--brand-teal);
+  --tile-ink: #fff;
 }
 .tile.wide {
   grid-column: 1 / -1;
 }
-/* Each tile takes the next card color, never the same one twice in a row. Grades leads in
-   teal, the featured color. */
-.tile:nth-child(6n + 1) {
-  --tile: var(--brand-teal);
-  --tile-ink: #fff;
-}
-.tile:nth-child(6n + 2) {
-  --tile: var(--brand-pink);
-  --tile-ink: #fff;
-}
-.tile:nth-child(6n + 3) {
-  --tile: var(--brand-lavender);
-  --tile-ink: #0a0a0a;
-}
-.tile:nth-child(6n + 4) {
-  --tile: var(--brand-peach);
-  --tile-ink: #0a0a0a;
-}
-.tile:nth-child(6n + 5) {
-  --tile: var(--brand-ochre);
-  --tile-ink: #0a0a0a;
-}
 .tile svg {
-  color: currentColor;
-
   opacity: 0.85;
 }
 .tile span {
@@ -1608,8 +1597,7 @@ dialog footer kbd {
   text-overflow: ellipsis;
 }
 .tile:hover {
-  background-color: var(--tile, var(--surface));
-  transform: translateY(-2px);
+  background-color: color-mix(in oklab, var(--tile), var(--tile-ink) 7%);
 }
 .tiles + .links {
   margin-top: 16px;
@@ -1705,20 +1693,12 @@ dialog footer kbd {
   }
 }
 @media (max-width: 760px) {
-  :root {
-    --top: 52px;
-    --gap: 8px;
-    --panel: 16px;
-  }
   .search {
     width: auto;
-    padding: 0 12px;
+    padding: 0 8px;
   }
   .search kbd {
     display: none;
-  }
-  .top nav {
-    padding: 0 var(--panel);
   }
   .rail,
   .shade {
