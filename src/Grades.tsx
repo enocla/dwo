@@ -725,11 +725,7 @@ function OutlineStats({
         <BarSummary
           watch={cards}
           projected={simulated > 0}
-          stats={[
-            [lead, leadValue === null ? '–' : `${fmt(leadValue, 1)}%`],
-            ['Secured', `${fmt(result.secured, 1)}%`],
-            ['Best', `${fmt(Math.min(result.max, 100), 1)}%`],
-          ]}
+          stats={[[lead, leadValue === null ? '–' : `${fmt(leadValue, 1)}%`]]}
         />
         {result.final !== null ? (
           <div className="stat lead">
@@ -744,21 +740,10 @@ function OutlineStats({
             <span>{fmt(100 - result.remaining, 1)}% of the course graded</span>
           </div>
         )}
-        <div className="stat">
-          <small>Secured</small>
-          <strong>{fmt(result.secured, 1)}%</strong>
-          <span>even with zeros from here</span>
-        </div>
-        <div className="stat">
-          <small>Best possible</small>
-          <strong>{fmt(Math.min(result.max, 100), 1)}%</strong>
-          <span>with full marks from here</span>
-        </div>
       </div>
       {simulated > 0 && (
         <p className="simNote small">
-          Includes {simulated} simulated {simulated === 1 ? 'grade' : 'grades'}. Secured and best
-          possible count them as earned.
+          Includes {simulated} simulated {simulated === 1 ? 'grade' : 'grades'}.
         </p>
       )}
       {result.remaining > 0 && (

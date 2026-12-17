@@ -475,7 +475,6 @@ export interface Breakdown {
   current: number | null
   secured: number
   remaining: number
-  max: number
   projected: number | null
   final: number | null
   components: ComponentResult[]
