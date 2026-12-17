@@ -325,11 +325,7 @@ function Book({ data, course }: { data: Gradebook; course: Course }) {
   }
   return (
     <div className="gradesPage" aria-busy={query.isFetching || busy}>
-      {ready ? (
-        <OutlineStats data={ready} busy={busy} save={save} clear={clearSimulated} />
-      ) : (
-        <BookStats data={data} />
-      )}
+      {ready ? <OutlineStats data={ready} busy={busy} save={save} /> : <BookStats data={data} />}
       {!grade ? (
         query.error ? (
           <Notice message={query.error.message} retry={() => query.refetch()} />
@@ -355,16 +351,35 @@ function Book({ data, course }: { data: Gradebook; course: Course }) {
       {!data.items.length && <p className="muted empty">No grades yet.</p>}
       {data.items.length > 0 && (
         <div className="gradeTools">
-          <button
-            type="button"
-            className="btn ghost small"
-            aria-pressed={adjust}
-            onClick={() => setAdjust(!adjust)}
-            title="Change the outline's weights, combine split items, pair LEARN and Crowdmark items, mark items excused"
-          >
-            <SlidersHorizontalIcon size={13} />
-            {adjust ? 'Done' : 'Adjust'}
-          </button>
+          <div className="toolGroup">
+            <div className="segmented units">
+              <label title="Change the outline's weights, combine split items, move weight, pair LEARN and Crowdmark items">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={adjust}
+                  checked={adjust}
+                  onChange={(e) => setAdjust(e.target.checked)}
+                />
+                <SlidersHorizontalIcon size={13} />
+                Adjust
+              </label>
+            </div>
+            {simulated.length > 0 && (
+              <span className="simChip">
+                {simulated.length} simulated
+                <button
+                  type="button"
+                  aria-label="Clear simulated grades"
+                  title="Clear simulated grades"
+                  disabled={busy}
+                  onClick={clearSimulated}
+                >
+                  <XIcon size={12} />
+                </button>
+              </span>
+            )}
+          </div>
           {papers.length > 0 && controls}
         </div>
       )}
@@ -729,12 +744,10 @@ function OutlineStats({
   data,
   busy,
   save,
-  clear,
 }: {
   data: Ready
   busy: boolean
   save: (o: Overrides) => void
-  clear: () => void
 }) {
   const { result, overrides } = data
   const simulated = result.items.filter((i) => i.whatIf).length
@@ -765,15 +778,6 @@ function OutlineStats({
           </div>
         )}
       </div>
-      {simulated > 0 && (
-        <p className="simNote small">
-          Includes {simulated} simulated {simulated === 1 ? 'grade' : 'grades'}.
-          <button type="button" className="link small" disabled={busy} onClick={clear}>
-            <XIcon size={12} />
-            Clear
-          </button>
-        </p>
-      )}
       {result.remaining > 0 && (
         <p className="target">
           To finish with{' '}
@@ -979,7 +983,7 @@ function Missing({
 
 function ScoreCell({ score, max }: { score: Score | null; max?: number | null }) {
   if (!score || (score.points === null && score.percent === null && !score.displayed))
-    return <span className="muted">–</span>
+    return <span className="score muted">–</span>
   if (score.points === null && !score.displayed)
     return (
       <span className="score">
@@ -1097,6 +1101,14 @@ function Row({
   const graded = isGraded(item.score)
   const percent = counted?.percent ?? item.score?.percent ?? null
   const dist = result?.distribution && classStats(result.distribution, result.score.points, noZeros)
+  // LEARN's weight for the item, beside the class numbers rather than in a column of its own.
+  const weighted = item.score?.weighted
+  const worth =
+    weighted !== null && weighted !== undefined
+      ? `Weighted ${fmt(weighted)} / ${fmt(item.score?.weightedMax)}`
+      : item.weight
+        ? `Weight ${fmt(item.weight)}%`
+        : null
   const state = [
     !graded && 'ungraded',
     counted?.dropped && 'dropped',
@@ -1169,8 +1181,9 @@ function Row({
               Paper
             </To>
           )}
-          {(dist || (paper && !graded && (paper.due || paper.submittedAt))) && (
+          {(worth || dist || (paper && !graded && (paper.due || paper.submittedAt))) && (
             <span className="gradeMeta">
+              {worth && <span>{worth}</span>}
               {dist && (
                 <>
                   <span>
@@ -1199,13 +1212,6 @@ function Row({
             <ScoreCell score={item.score} max={item.maxPoints} />
           </>
         )}
-        <span className="weight">
-          {item.score?.weighted !== null && item.score?.weighted !== undefined
-            ? `${fmt(item.score.weighted)} / ${fmt(item.score.weightedMax)}`
-            : item.weight
-              ? `${fmt(item.weight)}%`
-              : ''}
-        </span>
       </div>
       {adjust && <Adjust item={item} counted={counted} tools={tools} />}
       {open && notes && (

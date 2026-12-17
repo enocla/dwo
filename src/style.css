@@ -2024,7 +2024,7 @@ button.entry:hover {
 }
 .gradeLine {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px 118px 96px;
+  grid-template-columns: minmax(0, 1fr) 140px 118px;
   align-items: center;
   gap: 16px;
   min-height: 48px;
@@ -2091,12 +2091,6 @@ button.entry:hover {
 .score small {
   font-size: 12px;
   color: var(--ink-subtle);
-}
-.weight {
-  text-align: right;
-  font-size: 12px;
-  color: var(--ink-subtle);
-  font-variant-numeric: tabular-nums;
 }
 .ungraded .name {
   color: var(--ink-muted);
@@ -2169,6 +2163,20 @@ button.entry:hover {
   color: var(--ink);
   font: inherit;
   transition: border-color var(--fast);
+}
+/* The browser's own arrow sits on the edge; draw a smaller chevron with room around it. */
+.gradesPage select {
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10' fill='none' stroke='%23888d94' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 10px;
+  cursor: pointer;
+}
+.gradesPage select:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 .paste textarea {
   width: 100%;
@@ -2279,28 +2287,49 @@ button.entry:hover {
   background: var(--tonal);
   color: var(--ink);
 }
-.simNote {
-  margin: 8px 0 0;
-  color: var(--accent);
-}
-.simNote .link {
-  margin-left: 8px;
-  color: var(--ink-muted);
-}
-.simNote .link:hover {
-  color: var(--ink);
-}
 .gradeTools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  margin: 4px 0 14px;
+  margin: 16px 0 14px;
 }
-.gradeTools .btn[aria-pressed="true"] {
-  background: var(--tonal);
-  color: var(--ink);
+.toolGroup,
+.gradeTools .unitBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.toolGroup .segmented label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.simChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 3px 0 11px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.simChip button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  color: inherit;
+}
+.simChip button:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .configure {
   display: flex;
@@ -2334,7 +2363,7 @@ button.entry:hover {
 }
 .adjust select {
   height: 28px;
-  padding: 0 6px;
+  padding-left: 10px;
   font-size: 13px;
 }
 .rules {
@@ -3010,9 +3039,6 @@ a.event:hover {
   .gradeLine .simSlider {
     grid-column: 1 / -1;
     grid-row: 2;
-  }
-  .gradeLine .weight {
-    display: none;
   }
   .crowdmarkLink {
     margin-left: 0;
